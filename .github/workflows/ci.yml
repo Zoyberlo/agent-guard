@@ -1,0 +1,29 @@
+# The engine's own tests, and a check that the example rules still fire.
+#
+# A guard plugin has a particular failure mode: a rule that has quietly
+# stopped matching looks exactly like a rule that is holding. So CI does not
+# only run the unit tests — it runs the shipped example rules through the
+# real engine and fails if any of them has gone dead.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Self-test
+        run: node plugins/agent-guard/scripts/selftest.js
+      - name: The example rules still fire
+        run: |
+          node plugins/agent-guard/scripts/check.js \
+            --rules plugins/agent-guard/examples/agent-guard.example.json \
+            --cases plugins/agent-guard/examples/agent-guard.cases.example.json

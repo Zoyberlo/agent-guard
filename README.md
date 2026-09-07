@@ -1,35 +1,123 @@
-# zoyberlo-plugins
+# agent-guard
 
-A Claude Code plugin marketplace holding one plugin so far.
+**A Claude Code plugin that turns a project's written rules into rules the
+harness enforces.**
 
-| Plugin | What it does |
-|---|---|
-| [`agent-guard`](./plugins/agent-guard) | Enforces a project's hard rules with a `PreToolUse` hook, from rules the project declares in `.claude/agent-guard.json`. |
+A `PreToolUse` hook reads the rules the project declares in
+`.claude/agent-guard.json` and blocks or warns on tool calls that break
+them. The engine ships with the plugin; the rules live in each repository,
+so one install serves every project and a repository without that file is
+unaffected.
+
+## Why a hook and not an instruction
+
+Because the difference was measured, and it was not close.
+
+A companion project spent months asking whether giving a coding agent
+better tools makes it better. Across [twelve pre-registered
+comparisons](https://github.com/Zoyberlo/repoatlas/blob/main/docs/article.md)
+one consistent pattern showed up in the tool-call records: **everything the
+model could choose to ignore, it ignored.**
+
+- an agent with a language-server tool attached called it **0 times out of 8**
+- an agent handed a ranked repository map used it **0.8 times per run**
+- a prompt telling it to start with that map cost turns and changed nothing
+
+And everything mechanical held. The one benchmark where the index won, it
+won because the shell was *withheld* — not because the agent was persuaded
+to prefer the index.
+
+> A rule the model must remember is advisory.
+> A rule the harness enforces is a fact.
+
+That is the whole design. `CLAUDE.md` describes; this decides.
 
 ## Install
 
 ```bash
-claude plugin marketplace add ./claude-agent-guard
+claude plugin marketplace add /path/to/agent-guard
 ```
 
 ```bash
 claude plugin install agent-guard@zoyberlo-plugins
 ```
 
-Then, in any project that should be guarded, create `.claude/agent-guard.json` — start from
-[`plugins/agent-guard/examples/agent-guard.example.json`](./plugins/agent-guard/examples/agent-guard.example.json).
+Then, in any project that should be guarded, create
+`.claude/agent-guard.json` — start from
+[the example](./plugins/agent-guard/examples/agent-guard.example.json).
 
-Hooks are read when a session starts, so the guard goes live in the **next** session, not the
-current one.
+Hooks are read when a session starts, so the guard goes live in the
+**next** session, not the current one.
 
-## Verify it is actually on
+## A rule
+
+```json
+{
+  "rules": [
+    {
+      "id": "no-prod-config",
+      "tools": ["Edit", "Write"],
+      "pathRegex": "config/(production|prod)\\.",
+      "message": "Production config is changed by a deploy, not by an edit."
+    },
+    {
+      "id": "piped-test-gate",
+      "action": "warn",
+      "tools": ["Bash"],
+      "commandRegex": "(pytest|npm test)[^|;]*\\|[^&;]*&&",
+      "message": "A pipe between a check and the && that depends on it reads the pipe's exit code, not the check's."
+    }
+  ]
+}
+```
+
+Rules match on `path`, `pathRegex`, `command`, `commandRegex`, `content` or
+`contentRegex`. `action` is `block` (exit 2, the message goes back to the
+model) or `warn` (exit 0, the message is recorded). New rules are worth
+starting at `warn` and letting `.claude/agent-guard.log` decide whether
+they earn a block.
+
+The full field reference is in
+[plugins/agent-guard/README.md](./plugins/agent-guard/README.md).
+
+## Check that your rules are alive
+
+This is the part most rule systems lack, and the reason to have it is
+narrow: **a rule that has silently stopped matching looks exactly like a
+rule that is holding.** It is still written down, still believed, and no
+longer doing anything.
 
 ```bash
 node plugins/agent-guard/scripts/selftest.js
+node plugins/agent-guard/scripts/check.js --cases .claude/agent-guard.cases.json
 ```
 
-That proves the engine. To prove the wiring, ask Claude to edit a file one of your rules forbids —
-it should come back blocked, and `.claude/agent-guard.log` should have a new `BLOCK` line.
+The first proves the engine — matching, precedence, and what a malformed
+rule does to the rules beside it. The second fires each of *your* rules
+through the real engine and reports it as `live`, `DEAD`, `SHADOWED` or
+`unprovable`, and runs whatever cases you have written, including cases
+that assert silence.
+
+It earns its keep. On its first run against a real rule set, a
+client-CI rule that read correctly failed its own cases: the separator
+after the repository name was consumed twice, so a workflow at a
+repository root never matched at all.
+
+## Writing rules that are worth having
+
+The rules worth keeping are not the ones that sound prudent. They are the
+ones that name a thing that actually went wrong. From a real project's set:
+
+| rule | what it came from |
+| --- | --- |
+| `piped-test-gate` | `pytest \| tail && git commit` reads the *pipe's* exit code. Committed a failing suite three times. |
+| `heredoc-escapes` | a heredoc turns `\n` into a real newline. Broke a test module and a library function four times. |
+| `scratch-in-tmp` | the OS wiped `/tmp` mid-session and destroyed two compiler-backed oracles and every result file. |
+| `pkill-self-match` | `pkill -f` matches the shell holding the pattern. A waiter loop never exited; an inline `pkill` killed its own shell. |
+| `client-project-write` | a benchmark has no business writing into the code it measures. |
+
+Each message says what broke and what to do instead, because a message
+that only says "not allowed" gets worked around.
 
 ## Layout
 
@@ -38,7 +126,16 @@ it should come back blocked, and `.claude/agent-guard.log` should have a new `BL
 plugins/agent-guard/
   .claude-plugin/plugin.json       the plugin manifest
   hooks/hooks.json                 registers the PreToolUse hook
-  scripts/guard.js                 the engine
-  scripts/selftest.js              22 cases
-  examples/                        a rules file showing every field
+  scripts/guard.js                 the engine, project-agnostic
+  scripts/selftest.js              the engine's own tests
+  scripts/check.js                 checks a project's rules are live
+  examples/                        a starting rules file, and cases for it
 ```
+
+Every failure path in the engine deliberately **allows**: a guard that
+wedges a session is worse than one that misses a case. A malformed rules
+file is reported on stderr and the tool call proceeds.
+
+## Licence
+
+MIT.

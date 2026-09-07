@@ -13,6 +13,7 @@
 //   node scripts/check.js                       # rules of the current project
 //   node scripts/check.js --project /path/to    # another project
 //   node scripts/check.js --cases cases.json    # also assert what each case should trip
+//   node scripts/check.js --rules some.json     # check a rules file that is not installed
 
 const { spawnSync } = require('child_process');
 const fs = require('fs');
@@ -27,10 +28,16 @@ function arg(name, fallback) {
 
 const projectDir = path.resolve(arg('--project', process.env.CLAUDE_PROJECT_DIR || process.cwd()));
 const casesFile = arg('--cases', null);
+// A rules file can be checked before it is installed anywhere: reviewing a
+// set someone sent you, or testing the examples this plugin ships, neither
+// of which live at .claude/agent-guard.json in the current project.
+const rulesFile = arg('--rules', null);
 
 function readRules() {
-  for (const name of ['agent-guard.json', 'rules.json']) {
-    const file = path.join(projectDir, '.claude', name);
+  const candidates = rulesFile
+    ? [rulesFile]
+    : ['agent-guard.json', 'rules.json'].map((name) => path.join(projectDir, '.claude', name));
+  for (const file of candidates) {
     if (!fs.existsSync(file)) continue;
     try {
       return { file, config: JSON.parse(fs.readFileSync(file, 'utf8')) };
@@ -39,7 +46,9 @@ function readRules() {
       process.exit(2);
     }
   }
-  console.error(`no .claude/agent-guard.json under ${projectDir}`);
+  console.error(
+    rulesFile ? `no rules file at ${rulesFile}` : `no .claude/agent-guard.json under ${projectDir}`
+  );
   process.exit(2);
 }
 
@@ -53,7 +62,13 @@ function fire(payload) {
   const result = spawnSync(process.execPath, [GUARD], {
     input: JSON.stringify(payload),
     encoding: 'utf8',
-    env: { ...process.env, CLAUDE_PROJECT_DIR: projectDir, AGENT_GUARD_QUIET: '1' },
+    env: {
+      ...process.env,
+      CLAUDE_PROJECT_DIR: projectDir,
+      AGENT_GUARD_QUIET: '1',
+      // The engine must answer from the same file this is analysing.
+      ...(rulesFile ? { AGENT_GUARD_RULES: path.resolve(rulesFile) } : {}),
+    },
   });
   const out = (result.stderr || '') + (result.stdout || '');
   const block = out.match(/BLOCKED by rule "([^"]+)"/);

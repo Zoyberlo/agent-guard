@@ -26,9 +26,12 @@ const projectDir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 const claudeDir = path.join(projectDir, '.claude');
 
 // agent-guard.json is the documented name; rules.json is accepted so an older setup keeps working.
+// AGENT_GUARD_RULES names a file directly, which is how check.js can test a rules set that is not
+// installed anywhere — without it, `check.js --rules` would analyse one file while the engine
+// answered from another, and report every rule dead.
 let config = null;
-for (const name of ['agent-guard.json', 'rules.json']) {
-  const file = path.join(claudeDir, name);
+const named = process.env.AGENT_GUARD_RULES;
+for (const file of named ? [named] : ['agent-guard.json', 'rules.json'].map((n) => path.join(claudeDir, n))) {
   if (!fs.existsSync(file)) continue;
   try {
     config = JSON.parse(fs.readFileSync(file, 'utf8'));
