@@ -166,13 +166,26 @@ function regex(source) {
   return compiled.get(source);
 }
 
+// Tools that do another tool's job under other field names. A command run through Monitor is a
+// shell command, and a notebook cell is an edit to a file, so every rule written for Bash or Edit
+// holds for them without each rule having to name them. A rule may still name them itself.
+const SAME_AS = {
+  Monitor: (input) => ({ tool: 'Bash', input }),
+  NotebookEdit: (input) => ({
+    tool: 'Edit',
+    input: { file_path: input.notebook_path, new_string: input.new_source === undefined ? '' : input.new_source },
+  }),
+};
+
 // Every rule a tool call trips, in rule order. A rule matches when every condition it declares
 // matches; a rule that declares none matches nothing, since the alternative is an empty rule
 // silently blocking the whole session. A rule that throws (a broken regex, a `tools` that is not
 // a list) is skipped and named in `broken`, and never takes the rules beside it down with it.
 function matchRules(rules, payload, projectDir) {
   const tool = String(payload.tool_name || '');
-  const input = payload.tool_input || {};
+  const same = SAME_AS[tool] ? SAME_AS[tool](payload.tool_input || {}) : null;
+  const names = same ? [tool, same.tool] : [tool];
+  const input = same ? same.input : payload.tool_input || {};
   // A relative path would silently miss a rule written with a leading slash, and a guard that
   // stops matching depending on how the call was phrased is worse than no guard. Resolve, then
   // normalise separators so one pattern covers POSIX, Windows and UNC alike.
@@ -187,7 +200,7 @@ function matchRules(rules, payload, projectDir) {
   const broken = [];
   for (const rule of rules) {
     try {
-      if (!toolsOf(rule).includes(tool)) continue;
+      if (!toolsOf(rule).some((t) => names.includes(t))) continue;
       const tests = [
         [rule.path, () => filePath.includes(rule.path)],
         [rule.pathRegex, () => regex(rule.pathRegex).test(filePath)],

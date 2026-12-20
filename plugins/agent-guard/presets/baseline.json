@@ -4,25 +4,25 @@
     {
       "id": "rm-root-or-home",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:rm|rmdir|ri|Remove-Item)\\s+(?:[^\\s;&|]+\\s+)*[\"']?(?:/|~|\\$HOME|\\$\\{HOME\\}|\\$env:USERPROFILE|[A-Za-z]:)[\\\\/]?\\*?[\"']?(?=[\\s;&|)]|$)",
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?(?:rm|rmdir|rd|del|erase|ri|Remove-Item)\\s+(?:[^\\s;&|]+\\s+)*[\"']?(?:/|~|/root|/home(?:/[^\\\\/\\s\"';&|]+)?|/Users(?:/[^\\\\/\\s\"';&|]+)?|/mnt/[A-Za-z](?:/Users(?:/[^\\\\/\\s\"';&|]+)?)?|\\$\\{?(?:HOME|USERPROFILE)\\}?|\\$env:(?:USERPROFILE|HOME|SystemDrive)|%(?:USERPROFILE|SystemDrive)%|[A-Za-z]:(?:[\\\\/]Users(?:[\\\\/][^\\\\/\\s\"';&|]+)?)?)[\\\\/]?\\*?[\"']?(?=[\\s;&|)]|$)",
       "message": "A delete aimed at the filesystem root or a home directory. No task needs either one gone, and nothing deleted there comes back. Name the directory you actually mean."
     },
     {
       "id": "force-push",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?git(?:\\s+(?:-[Cc]\\s+\\S+|--[\\w-]+(?:=\\S+)?))*\\s+push\\b[^;&|\\n]*\\s(?:--force(?![\\w-])|-[a-zA-Z]*f[a-zA-Z]*(?![\\w-])|\\+[^\\s+])",
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+push\\b[^;&|\\n]*\\s(?:--force(?![\\w-])|-[a-zA-Z]*f[a-zA-Z]*(?![\\w-])|\\+[^\\s+])",
       "message": "A plain force push overwrites the remote branch whatever is on it, including commits you have never fetched. Use --force-with-lease: it makes the same push, and refuses if the remote has moved since you last fetched."
     },
     {
       "id": "discard-uncommitted",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?git(?:\\s+(?:-[Cc]\\s+\\S+|--[\\w-]+(?:=\\S+)?))*\\s+(?:reset\\b[^;&|\\n]*\\s--hard(?![\\w-])|(?:checkout|restore(?![^;&|\\n]*\\s--staged(?![\\w-])))\\b[^;&|\\n]*\\s(?:\\.|:/)(?=[\\s;&|)\"']|$))",
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+(?:reset\\b[^;&|\\n]*\\s--hard(?![\\w-])|(?:checkout|restore(?![^;&|\\n]*\\s--staged(?![\\w-])))\\b[^;&|\\n]*\\s(?:\\.|:/)(?=[\\s;&|)\"']|$))",
       "message": "This throws away uncommitted changes, and git keeps no copy to get them back. Set them aside with `git stash push --include-untracked`, which can be undone. To move a branch, `git reset --keep <commit>` does what --hard does but refuses to destroy local changes."
     },
     {
       "id": "clean-untracked",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?git(?:\\s+(?:-[Cc]\\s+\\S+|--[\\w-]+(?:=\\S+)?))*\\s+clean\\b(?![^;&|\\n]*\\s(?:-[a-zA-Z]*n|--dry-run(?![\\w-])))[^;&|\\n]*\\s(?:-[a-zA-Z]*f|--force(?![\\w-]))",
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+clean\\b(?![^;&|\\n]*\\s(?:-[a-zA-Z]*n|--dry-run(?![\\w-])))[^;&|\\n]*\\s(?:-[a-zA-Z]*f|--force(?![\\w-]))",
       "message": "git clean deletes untracked files for good, and with -x the ignored ones too, which is where .env and local config live. Delete the specific paths you mean, or clear them recoverably with `git stash push --include-untracked`. `git clean -n` shows what would go."
     },
     {
@@ -35,6 +35,12 @@
       "tools": ["Bash", "PowerShell"],
       "commandRegex": "\\bdocker(?:-compose|\\s+compose)(?:\\s+-[\\w-]+(?:[=\\s]+(?!down\\b)[^-\\s;&|]\\S*)?)*\\s+down\\b[^;&|\\n]*\\s(?:-v|--volumes)(?![\\w-])|\\bdocker\\s+volume\\s+(?:rm|prune)\\b|\\bdocker\\s+system\\s+prune\\b[^;&|\\n]*--volumes\\b",
       "message": "This deletes Docker volumes, and the databases and buckets that live in them, with no copy kept. `docker compose down` without -v stops the same containers and keeps the data."
+    },
+    {
+      "id": "wsl-unregister",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\bwsl(?:\\.exe)?\\s+(?:[^;&|\\n]*\\s)?--unregister\\b|\\bwslconfig(?:\\.exe)?\\s+(?:[^;&|\\n]*\\s)?/(?:u|unregister)\\b",
+      "message": "This deletes a WSL distribution and its whole virtual disk: every file inside it, projects and keys included, with no recycle bin. If it really must go, the owner exports it first (`wsl --export <distro> <file>.tar`) and unregisters it themselves."
     }
   ]
 }

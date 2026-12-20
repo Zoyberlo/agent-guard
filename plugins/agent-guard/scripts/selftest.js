@@ -107,7 +107,7 @@ check('rule3 model, unrelated edit passes', () =>
   run(edit('/p/backend/app/Models/Reports/Depreciation.php')).code === 0);
 
 check('importer mentioning disable_delete passes', () =>
-  run(edit('/p/backend/app/Imports/FsReport/RevReportImport.php',
+  run(edit('/p/backend/app/Imports/Reports/RevReportImport.php',
            { new_string: 'disable_delete' })).code === 0);
 
 check('ordinary service file passes', () =>
@@ -136,13 +136,28 @@ check('Bash rule blocks git commit', () =>
 check('Bash rule ignores read-only git', () =>
   run({ tool_name: 'Bash', tool_input: { command: 'git status --porcelain' } }).code === 0);
 
+check('a command run through Monitor meets the Bash rules', () =>
+  run({ tool_name: 'Monitor', tool_input: { command: 'git push origin main', description: 'push' } }).code === 2);
+
+check('a read-only command through Monitor passes', () =>
+  run({ tool_name: 'Monitor', tool_input: { command: 'git log --oneline', description: 'log' } }).code === 0);
+
+check('a notebook cell meets the path rules', () =>
+  run({ tool_name: 'NotebookEdit', tool_input: { notebook_path: '/p/backend/resources/views/a.ipynb', new_source: 'x' } }).code === 2);
+
+check('a notebook cell meets the content rules', () =>
+  run({ tool_name: 'NotebookEdit', tool_input: { notebook_path: '/p/backend/app/Models/a.ipynb', new_source: 'disable_delete' } }).code === 2);
+
+check('a notebook cell elsewhere passes', () =>
+  run({ tool_name: 'NotebookEdit', tool_input: { notebook_path: '/p/notebooks/a.ipynb', new_source: 'disable_delete' } }).code === 0);
+
 check('path rule does not fire on Bash', () =>
   run({ tool_name: 'Bash', tool_input: { command: 'cat backend/resources/views/x.blade.php' } }).code === 0);
 
 // --- warn action -------------------------------------------------------------------------------
 
 check('warn rule allows, records, and reaches the model', () => {
-  const r = run(edit('/p/frontend/src/utils/FsFormulas/index.js'));
+  const r = run(edit('/p/frontend/src/utils/Formulas/index.js'));
   return r.code === 0 && r.log.includes('WARN') && r.context.includes('fix locally') && !r.out.permissionDecision;
 });
 

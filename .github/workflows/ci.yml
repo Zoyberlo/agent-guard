@@ -22,6 +22,10 @@ jobs:
           node-version: "20"
       - name: Self-test
         run: node plugins/agent-guard/scripts/selftest.js
+      - name: The presets are what the generator makes
+        run: |
+          node tools/gen-presets.js
+          git diff --exit-code -- plugins/agent-guard/presets
       - name: Every preset rule still fires, and stays off what it should not touch
         run: |
           for preset in plugins/agent-guard/presets/*.json; do

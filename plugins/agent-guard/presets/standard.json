@@ -17,7 +17,7 @@
     {
       "id": "force-add-ignored",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+add\\b[^;&|\\n]*\\s(?:-[a-zA-Z]*f[a-zA-Z]*|--force)(?![\\w-])",
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+add\\b[^;&|\\n]*\\s(?:-[a-zA-Z]*f[a-zA-Z]*|--force)(?![\\w-])",
       "message": "git add -f commits what .gitignore keeps out on purpose: secrets, build output, and the agent notes many projects keep untracked. Commit only what is tracked; if an ignored file really belongs in the repository, change .gitignore with the owner."
     },
     {
@@ -41,14 +41,38 @@
     {
       "id": "guard-off-switch",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "\\bAGENT_GUARD_OFF\\s*=|\\$env:AGENT_GUARD_OFF\\b|\\b(?:export|setx)\\s+AGENT_GUARD_OFF\\b",
-      "message": "AGENT_GUARD_OFF is the owner's switch, not the agent's. If a rule is in the way, say which and why, and let the owner decide."
+      "commandRegex": "\\bAGENT_GUARD_OFF\\s*=|\\$env:AGENT_GUARD_OFF\\b|\\b(?:export|setx)\\s+AGENT_GUARD_OFF\\b|\\bclaude(?:\\.exe)?\\s+plugins?\\s+(?:disable|uninstall|remove|rm)\\b[^;&|\\n]*\\bagent-guard\\b|\\bclaude(?:\\.exe)?\\s+plugins?\\s+marketplace\\s+(?:remove|rm)\\b",
+      "message": "AGENT_GUARD_OFF, disabling or uninstalling the plugin, and removing its marketplace are the owner's switches, not the agent's. If a rule is in the way, say which and why, and let the owner decide."
     },
     {
       "id": "guard-off-in-settings",
       "pathRegex": "/\\.claude/settings(?:\\.local)?\\.json$",
-      "content": "AGENT_GUARD_OFF",
-      "message": "AGENT_GUARD_OFF in the settings would turn every rule off for every session. That is the owner's switch, not the agent's."
+      "contentRegex": "AGENT_GUARD_OFF|disableAllHooks\\\\?\"\\s*:\\s*true|agent-guard@[\\w.-]+\\\\?\"\\s*:\\s*false",
+      "message": "This setting turns the guard off: AGENT_GUARD_OFF, disableAllHooks (every hook, from the next call on), or agent-guard set to false under enabledPlugins. That is the owner's switch, not the agent's. If a rule is in the way, say which and why, and let the owner decide."
+    },
+    {
+      "id": "guard-files-by-shell",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "(?:>>?|\\btee\\b(?:\\s+-a)?)\\s*[\"']?[^\\s;&|\"'>]*(?:\\.claude[\\\\/](?:settings(?:\\.local)?\\.json|agent-guard(?:\\.cases)?\\.json|plugins[\\\\/]))[^\\s;&|\"']*[\"']?|(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?sed\\b(?=[^;&|\\n]*\\s-i)[^;&|\\n]*\\s[\"']?[^\\s;&|\"'>]*(?:\\.claude[\\\\/](?:settings(?:\\.local)?\\.json|agent-guard(?:\\.cases)?\\.json|plugins[\\\\/]))[^\\s;&|\"']*[\"']?|(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?(?:cp|mv|ln|install|copy|move|Copy-Item|Move-Item|cpi|mi)\\b[^;&|\\n]*\\s[\"']?[^\\s;&|\"'>]*(?:\\.claude[\\\\/](?:settings(?:\\.local)?\\.json|agent-guard(?:\\.cases)?\\.json|plugins[\\\\/]))[^\\s;&|\"']*[\"']?(?=\\s*(?:$|[;&|)\\n]))|(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?(?:rm|del|erase|Remove-Item|ri|Set-Content|Add-Content|Out-File|New-Item|sc|ac)\\b[^;&|\\n]*\\s[\"']?[^\\s;&|\"'>]*(?:\\.claude[\\\\/](?:settings(?:\\.local)?\\.json|agent-guard(?:\\.cases)?\\.json|plugins[\\\\/]))[^\\s;&|\"']*[\"']?|\\b(?:writeFileSync|appendFileSync|writeFile|appendFile|rmSync|unlinkSync)\\(\\s*[\"']?[^\\s;&|\"'>]*(?:\\.claude[\\\\/](?:settings(?:\\.local)?\\.json|agent-guard(?:\\.cases)?\\.json|plugins[\\\\/]))[^\\s;&|\"']*[\"']?|\\bopen\\(\\s*[\"']?[^\\s;&|\"'>]*(?:\\.claude[\\\\/](?:settings(?:\\.local)?\\.json|agent-guard(?:\\.cases)?\\.json|plugins[\\\\/]))[^\\s;&|\"']*[\"']?\\s*,\\s*[\"'][wax]",
+      "message": "This writes, from the shell, a file that decides what the guard does: Claude Code's settings, the guard's rules, or an installed plugin. From the shell the guard cannot see what the file will say. Make the change with Edit or Write, where it is checked, and only when the owner asked for it."
+    },
+    {
+      "id": "installed-plugins",
+      "pathRegex": "/\\.claude/plugins/",
+      "message": "Files under ~/.claude/plugins are installed plugins and their state, this guard among them. An edit there changes what loads in every project, and the next update overwrites it. Change the plugin's source and reinstall it, with the owner."
+    },
+    {
+      "id": "mcp-server-config",
+      "action": "ask",
+      "pathRegex": "(?:^|/)\\.mcp\\.json$|/\\.claude\\.json$",
+      "message": "This changes which MCP servers Claude Code starts: programs that run with the owner's rights, often with keys in their config. Adding or changing one is the owner's call."
+    },
+    {
+      "id": "mcp-server-add",
+      "action": "ask",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\bclaude(?:\\.exe)?\\s+mcp\\s+add(?:-json|-from-claude-desktop)?\\b|(?:>>?|\\btee\\b(?:\\s+-a)?)\\s*[\"']?[^\\s;&|\"'>]*(?:\\.mcp\\.json|[\\\\/]\\.claude\\.json)[^\\s;&|\"']*[\"']?|(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?sed\\b(?=[^;&|\\n]*\\s-i)[^;&|\\n]*\\s[\"']?[^\\s;&|\"'>]*(?:\\.mcp\\.json|[\\\\/]\\.claude\\.json)[^\\s;&|\"']*[\"']?|(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?(?:cp|mv|ln|install|copy|move|Copy-Item|Move-Item|cpi|mi)\\b[^;&|\\n]*\\s[\"']?[^\\s;&|\"'>]*(?:\\.mcp\\.json|[\\\\/]\\.claude\\.json)[^\\s;&|\"']*[\"']?(?=\\s*(?:$|[;&|)\\n]))|(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?(?:rm|del|erase|Remove-Item|ri|Set-Content|Add-Content|Out-File|New-Item|sc|ac)\\b[^;&|\\n]*\\s[\"']?[^\\s;&|\"'>]*(?:\\.mcp\\.json|[\\\\/]\\.claude\\.json)[^\\s;&|\"']*[\"']?|\\b(?:writeFileSync|appendFileSync|writeFile|appendFile|rmSync|unlinkSync)\\(\\s*[\"']?[^\\s;&|\"'>]*(?:\\.mcp\\.json|[\\\\/]\\.claude\\.json)[^\\s;&|\"']*[\"']?|\\bopen\\(\\s*[\"']?[^\\s;&|\"'>]*(?:\\.mcp\\.json|[\\\\/]\\.claude\\.json)[^\\s;&|\"']*[\"']?\\s*,\\s*[\"'][wax]",
+      "message": "This registers or rewrites an MCP server: a program Claude Code will start with the owner's rights, often with keys in its config. Adding or changing one is the owner's call."
     },
     {
       "id": "kill-by-name",
@@ -59,7 +83,7 @@
     {
       "id": "commit-secrets",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+add\\b[^;&|\\n]*\\s[\"']?[^\\s;&|\"']*(?:(?<![\\w.-])\\.env(?:\\.(?!(?:example|sample|dist|template)\\b)[\\w.-]+)?|\\.(?:jks|keystore|pem|key|p12|pfx)|keystore\\.properties)(?=[\"'\\s;&|)]|$)",
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+add\\b[^;&|\\n]*\\s[\"']?[^\\s;&|\"']*(?:(?<![\\w.-])\\.env(?:\\.(?!(?:example|sample|dist|template)\\b)[\\w.-]+)?|\\.(?:jks|keystore|pem|key|p12|pfx)|keystore\\.properties)(?=[\"'\\s;&|)]|$)",
       "message": "This stages an environment file, a key or a keystore. Once committed and pushed it is in the history for good, and a lost or leaked signing key cannot be replaced without breaking every install. Keep them untracked; commit an .env.example with the key names only."
     },
     {
@@ -89,7 +113,7 @@
       "id": "publish",
       "action": "ask",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "\\b(?:npm|pnpm|yarn)\\s+publish\\b|\\btwine\\s+upload\\b|\\bcargo\\s+publish\\b|\\bvsce\\s+publish\\b|\\bgem\\s+push\\b|\\bdocker\\s+push\\b|\\bgh\\s+release\\s+create\\b|(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+push\\b[^;&|\\n]*?(?:--tags\\b|\\s(?:refs/tags/)?v\\d[\\w.-]*(?=[\"'\\s;&|)]|$))|\\s--publish\\b",
+      "commandRegex": "\\b(?:npm|pnpm|yarn)\\s+publish\\b|\\btwine\\s+upload\\b|\\bcargo\\s+publish\\b|\\bvsce\\s+publish\\b|\\bgem\\s+push\\b|\\bdocker\\s+push\\b|\\bgh\\s+release\\s+create\\b|(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+push\\b[^;&|\\n]*?(?:--tags\\b|\\s(?:refs/tags/)?v\\d[\\w.-]*(?=[\"'\\s;&|)]|$))|\\s--publish\\b",
       "message": "This publishes: a package, an image, a release, or a tag that a release workflow picks up. Publishing needs the owner's yes every time, and it cannot be fully taken back: one push from a mispointed origin would have published a whole private history."
     },
     {

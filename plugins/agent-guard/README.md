@@ -62,13 +62,15 @@ Each level contains the one before it.
 
 | level | rules | what goes in it |
 |---|---|---|
-| `baseline` | 6, all block | Only what cannot be undone from inside the session and has a safe alternative. Safe to turn on without reading it. |
-| `standard` | +43: 14 block, 8 ask, 21 warn | Traps that quietly give a wrong result, files only the owner changes, secrets. Every rule comes from something that went wrong in a real project. |
+| `baseline` | 7, all block | Only what cannot be undone from inside the session and has a safe alternative. Safe to turn on without reading it. |
+| `standard` | +47: 16 block, 10 ask, 21 warn | Traps that quietly give a wrong result, files only the owner changes, secrets. Every rule comes from something that went wrong in a real project. |
 | `strict` | +5, and 20 promoted | `standard`'s warnings become blocks or asks. The agent changes no repository state and no infrastructure: state-changing git, `gh` and `glab` are printed for the owner to run; CI, deploys, new tools and new dependencies ask. |
 
-`baseline` stops `rm -rf` on `/` or `~`, a plain force push (`--force-with-lease` is fine),
-`git reset --hard` and its relatives, `git clean -f`, hand edits under `.git/`, and deleting Docker
-volumes.
+`baseline` stops a delete aimed at the root, a drive or a home directory (`rm`, `Remove-Item`, cmd's
+`rd` and `del`, and a Windows drive or profile seen from WSL as `/mnt/c`), a plain force push
+(`--force-with-lease` is fine), `git reset --hard` and its relatives, `git clean -f`, hand edits
+under `.git/`, deleting Docker volumes, and `wsl --unregister`. Its rules hold when the command
+goes through `git.exe`, `cmd /c` or `wsl.exe … -e`, the form `git-on-wsl-share` recommends.
 
 `standard` adds, by theme:
 
@@ -76,7 +78,7 @@ volumes.
 |---|---|
 | Irreversible or outward | `curl-pipe-shell`, `database-wipe` (a test database is exempt), `delete-ci-config`, `kill-by-name`, `system-settings`, `publish` (ask) |
 | Secrets | `secret-in-content`, `commit-secrets`, `force-add-ignored`, `credential-in-command` (ask), `secrets-and-env` (ask), `env-via-shell` (ask), `env-read-via-shell` (ask) |
-| The guard itself | `guard-off-switch`, `guard-off-in-settings`, `guard-itself` (warn) |
+| The guard and what Claude Code loads | `guard-off-switch` (also disabling or uninstalling the plugin), `guard-off-in-settings` (also `disableAllHooks`), `guard-files-by-shell`, `installed-plugins`, `mcp-server-config` (ask), `mcp-server-add` (ask), `guard-itself` (warn) |
 | The machine | `persistent-env` (ask), `shell-profile` (ask), `windows-device-name`, `git-on-wsl-share` |
 | A wrong result in silence | `piped-test-gate`, `heredoc-escapes`, `scratch-in-tmp`, `pkill-self-match`, `wsl-inline-script`, `msys-path-conversion`, `powershell-encoding`, `zip-backslashes`, `nul-redirect`, `silenced-install`, `rg-misses-hidden`, `gitignore-inline-comment` (all warn) |
 | Text that breaks later | `invisible-characters`, `ps1-smart-quotes` |
@@ -211,7 +213,7 @@ See [`examples/agent-guard.cases.example.json`](examples/agent-guard.cases.examp
 |---|---|
 | `id` | Name in the log. Required in practice; defaults to `unnamed`. |
 | `message` | What the agent is told when the rule fires. Say what to do instead, not just "no". |
-| `tools` | Which tools the rule applies to: a list, or one tool name. Defaults to `["Edit", "Write"]`. |
+| `tools` | Which tools the rule applies to: a list, or one tool name. Defaults to `["Edit", "Write"]`. A rule for `Bash` also holds for a command run through `Monitor`, and a rule for `Edit` for a notebook cell (`NotebookEdit`, whose `notebook_path` is read as the path and `new_source` as the content). |
 | `path` | Substring of the file path. |
 | `pathRegex` | Regular expression against the file path. |
 | `command` / `commandRegex` | The same, against a shell command. Needs `"tools": ["Bash"]` or `["Bash", "PowerShell"]`. |
@@ -288,10 +290,13 @@ cannot disarm everything in silence.
 node scripts/selftest.js
 ```
 
-53 cases covering both path conventions, tool scoping, the three actions and which one wins, the
+58 cases covering both path conventions, tool scoping (`Monitor` and `NotebookEdit` included), the three actions and which one wins, the
 log, the escape hatch, every fail-open path, how presets resolve (order, replacement, `actions`,
 diamonds and cycles), the Stop hook's text re-check and gate, and `check.js` catching a slow
 pattern. Run it after touching the engine.
+
+The preset files are generated: a rule is changed in `tools/gen-presets.js` at the repository root,
+and running it rewrites `presets/`. CI fails when the two differ.
 
 A preset is checked with its own cases:
 
