@@ -9,9 +9,59 @@ harness before the tool call happens — whether or not anything was read.
 ## How it splits
 
 - **The engine** (`scripts/guard.js`) ships in the plugin and is project-agnostic.
-- **The rules** live in each project at `.claude/agent-guard.json`.
+- **Presets** (`presets/`) ship beside it: ready rule sets, one per level of strictness.
+- **The rules** live in each project at `.claude/agent-guard.json`, which may extend a preset.
 
 Install once, then every repo declares its own rules. A project without that file is unaffected.
+
+The hook sees `Edit`, `Write`, `Bash` and `PowerShell`. A rule scoped to any other tool is never
+asked.
+
+## Presets: choosing a level of strictness
+
+A project takes a level whole, then adjusts it:
+
+```json
+{
+  "extends": "baseline",
+  "actions": { "clean-untracked": "warn" },
+  "rules": [
+    { "id": "no-prod-config", "pathRegex": "config/prod\\.", "message": "Deployed, not edited." }
+  ]
+}
+```
+
+- `extends` names one preset or a list of them. Their rules come first, in the order a reader
+  would get by pasting each preset above whatever extends it; the project's own rules follow.
+- `actions` changes what an inherited rule does: `"block"`, `"warn"`, or `"off"` to drop it.
+- A project rule with the same `id` as an inherited one **replaces** it in place, which is how a
+  rule is narrowed rather than turned off.
+
+A preset is a rules file like any other, so it can extend a lower level and use `actions` itself.
+
+| level | what goes in it | state |
+|---|---|---|
+| `baseline` | Only what cannot be undone from inside the session, and has a safe alternative that does the same job. Everything blocks. Safe to turn on without reading it. | shipped |
+| `standard` | `baseline`, plus traps that quietly produce a wrong result: a pipe hiding a failing test's exit code, a heredoc rewriting escapes, `pkill -f` matching its own shell. A rule starts as `warn` where false positives are plausible. | planned |
+| `strict` | `standard` with its warnings promoted to blocks, plus process rules: no commits or pushes by the agent, no edits to CI config or lockfiles. | planned |
+
+What `baseline` holds now:
+
+| rule | stops | allows instead |
+|---|---|---|
+| `rm-root-or-home` | `rm -rf /`, `rm -rf ~`, `Remove-Item -Recurse C:\` and the like | any path below them |
+| `force-push` | `git push --force`, `-f`, `+branch` | `--force-with-lease` |
+| `discard-uncommitted` | `git reset --hard`, `git checkout -- .`, `git restore .` | `git stash push -u`, `git reset --keep` |
+| `clean-untracked` | `git clean -f…` | `git clean -n`, deleting named paths |
+| `git-internals` | Edit or Write under `.git/` | git's own commands |
+
+Every preset ships a `<name>.cases.json` beside it, with cases for what each rule must stop and
+for what it must leave alone. A preset rule without cases is not finished. When a project extends
+a preset, `check.js` runs that preset's cases against the project's resolved rules too.
+
+The resolver never fails the call. An unknown preset, a cycle between presets, or an `actions`
+entry aimed at a rule that is not there is reported on stderr and skipped, and every other rule
+still holds. `check.js` reports the same things as `PROBLEM` and exits non-zero.
 
 ## Checking that the rules are alive
 
@@ -75,6 +125,14 @@ See [`examples/agent-guard.cases.example.json`](examples/agent-guard.cases.examp
 | `content` / `contentRegex` | Matched against the whole tool input, so it sees the text being written. |
 | `action` | `"block"` (default) or `"warn"`. |
 
+At the top level, beside `rules`:
+
+| Field | Meaning |
+|---|---|
+| `extends` | A preset name, or a list of them. See [Presets](#presets-choosing-a-level-of-strictness). |
+| `actions` | `{ "rule-id": "block" \| "warn" \| "off" }` for rules inherited from a preset. |
+| `description` | Free text. Ignored by the engine. |
+
 Conditions are ANDed — `path` plus `content` fires only when both match, which is how you write a
 narrow rule like "not this flag, in these files" without banning a whole directory. A rule that
 declares no conditions matches nothing rather than everything.
@@ -108,5 +166,12 @@ rules file complains on stderr so it cannot disarm everything in silence.
 node scripts/selftest.js
 ```
 
-22 cases covering both path conventions, tool scoping, the warn action, the escape hatch, and every
-fail-open path. Run it after touching the engine.
+36 cases covering both path conventions, tool scoping, the warn action, the escape hatch, every
+fail-open path, and how presets resolve: order, replacement, `actions`, diamonds and cycles. Run it
+after touching the engine.
+
+A preset is checked with its own cases:
+
+```bash
+node scripts/check.js --rules presets/baseline.json --cases presets/baseline.cases.json
+```

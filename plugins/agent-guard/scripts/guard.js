@@ -2,7 +2,8 @@
 'use strict';
 
 // Generic PreToolUse guard. The engine is project-agnostic; the rules it enforces live in the
-// project at .claude/agent-guard.json, so one installed plugin serves every repo.
+// project at .claude/agent-guard.json, so one installed plugin serves every repo. That file may
+// extend the presets shipped beside this script (see rules.js).
 //
 // Protocol: exit 2 blocks the tool call and hands stderr back to the model. Exit 0 allows.
 // Every failure path here deliberately allows — a guard that wedges the session is worse than
@@ -10,6 +11,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { findConfig, resolve } = require('./rules');
 
 function allow() {
   process.exit(0);
@@ -25,26 +27,24 @@ try {
 const projectDir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 const claudeDir = path.join(projectDir, '.claude');
 
-// agent-guard.json is the documented name; rules.json is accepted so an older setup keeps working.
 // AGENT_GUARD_RULES names a file directly, which is how check.js can test a rules set that is not
 // installed anywhere — without it, `check.js --rules` would analyse one file while the engine
 // answered from another, and report every rule dead.
-let config = null;
-const named = process.env.AGENT_GUARD_RULES;
-for (const file of named ? [named] : ['agent-guard.json', 'rules.json'].map((n) => path.join(claudeDir, n))) {
-  if (!fs.existsSync(file)) continue;
-  try {
-    config = JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch (e) {
-    // Worth saying out loud — a typo here silently disarms every rule — but not worth blocking on.
-    process.stderr.write(`agent-guard: cannot parse ${file} — ${e.message}\n`);
-    allow();
-  }
-  break;
-}
+const found = findConfig(projectDir, process.env.AGENT_GUARD_RULES);
 
 // No rules file means the project has not opted in. Installed plugin, zero behaviour.
-if (!config || !Array.isArray(config.rules)) allow();
+if (!found) allow();
+
+if (found.error) {
+  // Worth saying out loud — a typo here silently disarms every rule — but not worth blocking on.
+  process.stderr.write(`agent-guard: cannot parse ${found.file} — ${found.error}\n`);
+  allow();
+}
+
+// A preset that cannot be found, or an override aimed at nothing, is reported and skipped; the
+// rest of the set still holds.
+const { rules, problems } = resolve(found.config, { label: path.basename(found.file) });
+for (const problem of problems) process.stderr.write(`agent-guard: ${problem}\n`);
 
 const tool = String(payload.tool_name || '');
 const input = payload.tool_input || {};
@@ -100,7 +100,7 @@ function matches(rule) {
 
 const bypassed = process.env.AGENT_GUARD_OFF === '1';
 
-for (const rule of config.rules) {
+for (const rule of rules) {
   const id = rule.id || 'unnamed';
 
   let hit;

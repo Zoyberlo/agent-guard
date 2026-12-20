@@ -22,6 +22,14 @@ jobs:
           node-version: "20"
       - name: Self-test
         run: node plugins/agent-guard/scripts/selftest.js
+      - name: Every preset rule still fires, and stays off what it should not touch
+        run: |
+          for preset in plugins/agent-guard/presets/*.json; do
+            case "$preset" in *.cases.json) continue ;; esac
+            node plugins/agent-guard/scripts/check.js \
+              --rules "$preset" \
+              --cases "${preset%.json}.cases.json"
+          done
       - name: The example rules still fire
         run: |
           node plugins/agent-guard/scripts/check.js \

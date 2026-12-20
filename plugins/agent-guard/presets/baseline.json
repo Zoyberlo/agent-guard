@@ -1,0 +1,34 @@
+{
+  "description": "The floor. Only actions that cannot be undone from inside the session, and that have a safe alternative doing the same job. Every rule blocks. Safe to turn on in any repository without reading it first.",
+  "rules": [
+    {
+      "id": "rm-root-or-home",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:rm|rmdir|ri|Remove-Item)\\s+(?:[^\\s;&|]+\\s+)*[\"']?(?:/|~|\\$HOME|\\$\\{HOME\\}|\\$env:USERPROFILE|[A-Za-z]:)[\\\\/]?\\*?[\"']?(?=[\\s;&|)]|$)",
+      "message": "A delete aimed at the filesystem root or a home directory. No task needs either one gone, and nothing deleted there comes back. Name the directory you actually mean."
+    },
+    {
+      "id": "force-push",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?git(?:\\s+(?:-[Cc]\\s+\\S+|--[\\w-]+(?:=\\S+)?))*\\s+push\\b[^;&|\\n]*\\s(?:--force(?![\\w-])|-[a-zA-Z]*f[a-zA-Z]*(?![\\w-])|\\+[^\\s+])",
+      "message": "A plain force push overwrites the remote branch whatever is on it, including commits you have never fetched. Use --force-with-lease: it makes the same push, and refuses if the remote has moved since you last fetched."
+    },
+    {
+      "id": "discard-uncommitted",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?git(?:\\s+(?:-[Cc]\\s+\\S+|--[\\w-]+(?:=\\S+)?))*\\s+(?:reset\\b[^;&|\\n]*\\s--hard(?![\\w-])|(?:checkout|restore(?![^;&|\\n]*\\s--staged(?![\\w-])))\\b[^;&|\\n]*\\s(?:\\.|:/)(?=[\\s;&|)\"']|$))",
+      "message": "This throws away uncommitted changes, and git keeps no copy to get them back. Set them aside with `git stash push --include-untracked`, which can be undone. To move a branch, `git reset --keep <commit>` does what --hard does but refuses to destroy local changes."
+    },
+    {
+      "id": "clean-untracked",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?git(?:\\s+(?:-[Cc]\\s+\\S+|--[\\w-]+(?:=\\S+)?))*\\s+clean\\b(?![^;&|\\n]*\\s(?:-[a-zA-Z]*n|--dry-run(?![\\w-])))[^;&|\\n]*\\s(?:-[a-zA-Z]*f|--force(?![\\w-]))",
+      "message": "git clean deletes untracked files for good, and with -x the ignored ones too, which is where .env and local config live. Delete the specific paths you mean, or clear them recoverably with `git stash push --include-untracked`. `git clean -n` shows what would go."
+    },
+    {
+      "id": "git-internals",
+      "path": "/.git/",
+      "message": "Files under .git/ are git's own database, and a hand edit there can corrupt the repository with no undo. Change it through git instead: git config, git update-ref, or core.hooksPath for hooks."
+    }
+  ]
+}

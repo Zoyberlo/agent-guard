@@ -43,7 +43,14 @@ claude plugin install agent-guard@zoyberlo-plugins
 ```
 
 Then, in any project that should be guarded, create
-`.claude/agent-guard.json` — start from
+`.claude/agent-guard.json`. The shortest useful one takes a ready level of
+strictness:
+
+```json
+{ "extends": "baseline" }
+```
+
+For every shape a rules file can take, start from
 [the example](./plugins/agent-guard/examples/agent-guard.example.json).
 
 Hooks are read when a session starts, so the guard goes live in the
@@ -79,6 +86,23 @@ they earn a block.
 
 The full field reference is in
 [plugins/agent-guard/README.md](./plugins/agent-guard/README.md).
+
+## Levels of strictness
+
+The plugin ships presets, ready rule sets for one level of strictness each.
+A project extends one, then adjusts it: `actions` turns an inherited rule
+to `warn` or `off`, and a rule of its own with the same `id` replaces the
+inherited one.
+
+| level | holds | state |
+| --- | --- | --- |
+| `baseline` | only what cannot be undone and has a safe alternative: `rm -rf ~`, a plain force push, `git reset --hard`, `git clean -f`, hand edits under `.git/`. Everything blocks. | shipped |
+| `standard` | `baseline`, plus traps that quietly give a wrong result | planned |
+| `strict` | `standard` with warnings promoted to blocks, plus process rules | planned |
+
+Each preset ships with cases for what every rule must stop and what it must
+leave alone, and a project that extends a preset inherits those cases in
+`check.js`.
 
 ## Check that your rules are alive
 
@@ -127,8 +151,10 @@ plugins/agent-guard/
   .claude-plugin/plugin.json       the plugin manifest
   hooks/hooks.json                 registers the PreToolUse hook
   scripts/guard.js                 the engine, project-agnostic
+  scripts/rules.js                 resolves presets; shared by guard and check
   scripts/selftest.js              the engine's own tests
   scripts/check.js                 checks a project's rules are live
+  presets/                         levels of strictness, each with its cases
   examples/                        a starting rules file, and cases for it
 ```
 

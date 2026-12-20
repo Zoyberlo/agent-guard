@@ -9,6 +9,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
+const { resolve } = require('./rules');
+
 const GUARD = path.join(__dirname, 'guard.js');
 const BS = String.fromCharCode(92);
 
@@ -170,6 +172,107 @@ check('malformed regex in one rule does not disarm the others', () => {
 check('AGENT_GUARD_OFF bypasses and records', () => {
   const r = run(edit('/p/backend/resources/views/x.blade.php'), { env: { AGENT_GUARD_OFF: '1' } });
   return r.code === 0 && r.log.includes('BYPASS');
+});
+
+// --- presets, end to end: a project extending the shipped baseline -------------------------------
+
+const forcePush = { tool_name: 'Bash', tool_input: { command: 'git push --force origin main' } };
+const blade = edit('/p/backend/resources/views/x.blade.php');
+
+check('extends alone is a complete rules file', () =>
+  run(forcePush, { config: { extends: 'baseline' } }).code === 2);
+
+check('preset rules and own rules both hold', () => {
+  const config = { extends: ['baseline'], rules: RULES.rules };
+  return run(forcePush, { config }).code === 2 && run(blade, { config }).code === 2;
+});
+
+check('actions "off" turns a preset rule off', () =>
+  run(forcePush, { config: { extends: 'baseline', actions: { 'force-push': 'off' } } }).code === 0);
+
+check('actions "warn" downgrades a preset rule', () => {
+  const r = run(forcePush, { config: { extends: 'baseline', actions: { 'force-push': 'warn' } } });
+  return r.code === 0 && r.log.includes('WARN\tforce-push') && r.stderr.includes('[force-push]');
+});
+
+check('an unknown preset complains, own rules still hold', () => {
+  const r = run(blade, { config: { extends: 'basline', rules: RULES.rules } });
+  return r.code === 2 && r.stderr.includes('no such preset');
+});
+
+check('a preset name cannot be a path', () => {
+  const r = run(forcePush, { config: { extends: '../../presets/baseline' } });
+  return r.code === 0 && r.stderr.includes('not a preset name');
+});
+
+// --- resolution, unit by unit: presets supplied in memory ----------------------------------------
+
+function presetsOf(table) {
+  return (name) => {
+    if (!(name in table)) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+    return table[name];
+  };
+}
+
+const rule = (id, extra = {}) => ({ id, path: `/${id}/`, message: id, ...extra });
+const ids = (r) => r.rules.map((x) => x.id).join(',');
+
+check('a preset comes before what extends it', () => {
+  const load = presetsOf({
+    base: { rules: [rule('a')] },
+    mid: { extends: 'base', rules: [rule('b')] },
+  });
+  const r = resolve({ extends: 'mid', rules: [rule('c')] }, { load });
+  return ids(r) === 'a,b,c' && r.presets.join(',') === 'base,mid' && r.problems.length === 0;
+});
+
+check('a rule with an inherited id replaces it in place', () => {
+  const load = presetsOf({ base: { rules: [rule('a'), rule('b')] } });
+  const r = resolve({ extends: 'base', rules: [rule('a', { path: '/narrower/' })] }, { label: 'own', load });
+  return ids(r) === 'a,b' && r.rules[0].path === '/narrower/' && r.from[0] === 'own';
+});
+
+check('two rules by one id in one file are reported, both kept', () => {
+  const r = resolve({ rules: [rule('a'), rule('a', { path: '/other/' })] });
+  return r.rules.length === 2 && r.problems.some((p) => p.includes('two rules named "a"'));
+});
+
+check('a preset may promote a rule it extends', () => {
+  const load = presetsOf({
+    standard: { rules: [rule('a', { action: 'warn' })] },
+    strict: { extends: 'standard', actions: { a: 'block' } },
+  });
+  const r = resolve({ extends: 'strict' }, { load });
+  return r.rules[0].action === 'block' && r.from[0] === 'standard' && r.problems.length === 0;
+});
+
+check('a preset reached twice is included once', () => {
+  const load = presetsOf({
+    base: { rules: [rule('a')] },
+    left: { extends: 'base', rules: [rule('l')] },
+    right: { extends: 'base', rules: [rule('r')] },
+  });
+  const r = resolve({ extends: ['left', 'right'] }, { load });
+  return ids(r) === 'a,l,r' && r.problems.length === 0;
+});
+
+check('a cycle is reported, not followed', () => {
+  const load = presetsOf({
+    a: { extends: 'b', rules: [rule('x')] },
+    b: { extends: 'a', rules: [rule('y')] },
+  });
+  const r = resolve({ extends: 'a' }, { load });
+  return ids(r) === 'y,x' && r.problems.some((p) => p.includes('a -> b -> a'));
+});
+
+check('an action aimed at no rule is reported', () => {
+  const r = resolve({ rules: [rule('a')], actions: { b: 'off' } });
+  return ids(r) === 'a' && r.problems.some((p) => p.includes('"b"'));
+});
+
+check('an action that is not block, warn or off is reported', () => {
+  const r = resolve({ rules: [rule('a')], actions: { a: 'loud' } });
+  return r.rules[0].action === undefined && r.problems.length === 1;
 });
 
 let passed = 0;
