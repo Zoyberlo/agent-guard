@@ -1,0 +1,18 @@
+# Research
+
+What the roadmap rests on. The reports are kept as they arrived, in Ukrainian, so a claim can be
+traced to where it came from. They were written by AI assistants with web search and are leads,
+not facts: [the verification](2026-12-20-verification.md) says which claims were checked and how
+they came out.
+
+| file | what it is |
+| --- | --- |
+| [2026-12-20-brief.md](2026-12-20-brief.md) | The brief given to each assistant: what agent-guard is, ten questions, the answer format. |
+| [2026-12-20-report-a-existing-rules.md](2026-12-20-report-a-existing-rules.md) | Report A. Existing rule sets and hooks, answers to all ten questions, 16 rules it thought missing. Could not open this repository, so about a third of those already existed. |
+| [2026-12-20-report-b-hooks-policy-secrets.md](2026-12-20-report-b-hooks-policy-secrets.md) | Report B, short. Hook exit codes, `onFailure`, bypass mode, OPA and Cedar, secret scanners. |
+| [2026-12-20-report-c-libraries-and-incidents.md](2026-12-20-report-c-libraries-and-incidents.md) | Report C. cc-safety-net, config protection, incidents of 2025–2026, distribution channels. |
+| [2026-12-20-os-split-note.md](2026-12-20-os-split-note.md) | A design note on separate rule sets for Windows, WSL and Linux, written from this repository at `e93ef86`. Found the `wsl.exe … -e git` and `/mnt/c` gaps. |
+| [2026-12-20-verification.md](2026-12-20-verification.md) | What was checked, how, and the result: gaps probed through the presets, Claude Code claims against the docs, repository facts, timings. |
+| [probe.js](probe.js) | Re-runs the gap probes against the presets as they stand: `node docs/research/probe.js`. |
+
+A new round of research goes in as `YYYY-MM-DD-…` files beside these, with its own verification.
