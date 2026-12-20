@@ -62,9 +62,9 @@ Each level contains the one before it.
 
 | level | rules | what goes in it |
 |---|---|---|
-| `baseline` | 7, all block | Only what cannot be undone from inside the session and has a safe alternative. Safe to turn on without reading it. |
-| `standard` | +47: 16 block, 10 ask, 21 warn | Traps that quietly give a wrong result, files only the owner changes, secrets. Every rule comes from something that went wrong in a real project. |
-| `strict` | +5, and 20 promoted | `standard`'s warnings become blocks or asks. The agent changes no repository state and no infrastructure: state-changing git, `gh` and `glab` are printed for the owner to run; CI, deploys, new tools and new dependencies ask. |
+| `baseline` | 11, all block | Only what cannot be undone from inside the session and has a safe alternative. Safe to turn on without reading it. |
+| `standard` | +55: 20 block, 12 ask, 23 warn | Traps that quietly give a wrong result, files only the owner changes, secrets. Every rule comes from something that went wrong in a real project. |
+| `strict` | +5, and 22 promoted | `standard`'s warnings become blocks or asks. The agent changes no repository state and no infrastructure: state-changing git, `gh` and `glab` are printed for the owner to run; CI, deploys, new tools and new dependencies ask. |
 
 `baseline` stops a delete aimed at the root, a drive or a home directory (`rm`, `Remove-Item`, cmd's
 `rd` and `del`, and a Windows drive or profile seen from WSL as `/mnt/c`), a plain force push
@@ -72,21 +72,25 @@ Each level contains the one before it.
 under `.git/`, deleting Docker volumes, and `wsl --unregister`. Its rules hold when the command
 goes through `git.exe`, `cmd /c` or `wsl.exe … -e`, the form `git-on-wsl-share` recommends.
 
+It also stops the deletes that reach the root or a home later: `rm -rf "$DIR/"` (the root when
+`DIR` is empty; `"${DIR:?}/"` passes), a single-quoted `trap` that deletes whatever a variable
+holds at exit, the same deletes written into a script, and a directory named `~`.
+
 `standard` adds, by theme:
 
 | theme | rules |
 |---|---|
-| Irreversible or outward | `curl-pipe-shell`, `database-wipe` (a test database is exempt), `delete-ci-config`, `kill-by-name`, `system-settings`, `publish` (ask) |
-| Secrets | `secret-in-content`, `commit-secrets`, `force-add-ignored`, `credential-in-command` (ask), `secrets-and-env` (ask), `env-via-shell` (ask), `env-read-via-shell` (ask) |
+| Irreversible or outward | `curl-pipe-shell`, `database-wipe` (a test database is exempt), `sql-drops-data`, `infra-teardown` (ask), `gh-repo-delete`, `gh-cannot-undo` (ask), `delete-ci-config`, `kill-by-name`, `system-settings`, `publish` (ask), `inline-code-delete` (warn) |
+| Secrets | `secret-in-content` (15 token formats), `secrets-sent-out`, `commit-secrets`, `force-add-ignored`, `credential-in-command` (ask), `secrets-and-env` (ask), `env-via-shell` (ask), `env-read-via-shell` (ask) |
 | The guard and what Claude Code loads | `guard-off-switch` (also disabling or uninstalling the plugin), `guard-off-in-settings` (also `disableAllHooks`), `guard-files-by-shell`, `installed-plugins`, `mcp-server-config` (ask), `mcp-server-add` (ask), `guard-itself` (warn) |
 | The machine | `persistent-env` (ask), `shell-profile` (ask), `windows-device-name`, `git-on-wsl-share` |
 | A wrong result in silence | `piped-test-gate`, `heredoc-escapes`, `scratch-in-tmp`, `pkill-self-match`, `wsl-inline-script`, `msys-path-conversion`, `powershell-encoding`, `zip-backslashes`, `nul-redirect`, `silenced-install`, `rg-misses-hidden`, `gitignore-inline-comment` (all warn) |
 | Text that breaks later | `invisible-characters`, `ps1-smart-quotes` |
 | Scope creep | `scripted-edit`, `synthetic-input`, `formatter-whole-tree`, `dependency-upgrade`, `migration-edit`, `delete-agent-notes` (ask) |
-| Hiding a problem | `swallowed-error`, `suppression-added`, `analyzer-baseline` (all warn) |
+| Hiding a problem | `skip-git-hooks`; `swallowed-error`, `suppression-added` (also a skipped, expected-to-fail or `.only` test), `test-file-deleted`, `analyzer-baseline` (warn) |
 
 `strict` adds `git-state-change`, `ci-and-deploy` (ask), `install-tools` (ask), `new-dependency`
-(ask) and `unpinned-latest` (warn).
+(ask) and `unpinned-latest` (warn), and blocks `infra-teardown`.
 
 Each rule's `message` says what went wrong once and what to do instead; the preset files are the
 reference.

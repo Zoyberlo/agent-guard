@@ -1,4 +1,5 @@
 [
+  {"label":"gh repo archive still asks","expect":"gh-cannot-undo","verdict":"ask","payload":{"tool_name":"Bash","tool_input":{"command":"gh repo archive owner/app --yes"}}},
   {"label":"git add .","expect":"git-state-change","verdict":"block","payload":{"tool_name":"Bash","tool_input":{"command":"git add ."}}},
   {"label":"git -C commit","expect":"git-state-change","verdict":"block","payload":{"tool_name":"Bash","tool_input":{"command":"git -C /p commit -m \"add plans\""}}},
   {"label":"push after cd","expect":"git-state-change","verdict":"block","payload":{"tool_name":"Bash","tool_input":{"command":"cd /p && git push origin main"}}},

@@ -103,9 +103,9 @@ rule of the project's own with the same `id` replaces the inherited one.
 
 | level | rules | holds |
 | --- | --- | --- |
-| `baseline` | 7 | only what cannot be undone and has a safe alternative: `rm -rf ~` or a drive (cmd's `rd` and `del`, `/mnt/c` from WSL included), a plain force push, `git reset --hard`, `git clean -f`, hand edits under `.git/`, deleting Docker volumes, `wsl --unregister`. Also through `git.exe`, `cmd /c` and `wsl.exe -e`. Everything blocks. |
-| `standard` | 54 | `baseline`, plus traps that quietly give a wrong result, secrets, files only the owner changes |
-| `strict` | 59 | `standard` with its warnings promoted; the agent changes no repository state and no infrastructure |
+| `baseline` | 11 | only what cannot be undone and has a safe alternative: `rm -rf ~` or a drive (cmd's `rd` and `del`, `/mnt/c` from WSL included), `rm -rf "$DIR/"` with `DIR` unchecked, a delete deferred into a `trap` or a script, a directory named `~`, a plain force push, `git reset --hard`, `git clean -f`, hand edits under `.git/`, deleting Docker volumes, `wsl --unregister`. Also through `git.exe`, `cmd /c` and `wsl.exe -e`. Everything blocks. |
+| `standard` | 66 | `baseline`, plus traps that quietly give a wrong result, secrets, files only the owner changes |
+| `strict` | 71 | `standard` with its warnings promoted; the agent changes no repository state and no infrastructure |
 
 | add-on | for |
 | --- | --- |
@@ -175,6 +175,7 @@ plugins/agent-guard/
   scripts/check.js                 checks a project's rules are live
   presets/                         levels of strictness and add-ons, each with its cases
   examples/                        a starting rules file, and cases for it
+  THIRD-PARTY-NOTICES.md           the licence of the secret formats taken from gitleaks
 tools/gen-presets.js               writes presets/ from readable sources; CI fails if they differ
 docs/research/                     the research the roadmap rests on, and probe.js to re-check it
 ```

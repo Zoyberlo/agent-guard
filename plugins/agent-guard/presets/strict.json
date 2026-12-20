@@ -17,11 +17,13 @@
     "nul-redirect": "block",
     "scripted-edit": "ask",
     "swallowed-error": "ask",
+    "test-file-deleted": "ask",
     "analyzer-baseline": "ask",
     "suppression-added": "ask",
     "dependency-upgrade": "ask",
     "migration-edit": "ask",
-    "guard-itself": "ask"
+    "guard-itself": "ask",
+    "infra-teardown": "block"
   },
   "rules": [
     {

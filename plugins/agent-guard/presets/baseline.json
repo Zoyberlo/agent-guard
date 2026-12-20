@@ -4,8 +4,32 @@
     {
       "id": "rm-root-or-home",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?(?:rm|rmdir|rd|del|erase|ri|Remove-Item)\\s+(?:[^\\s;&|]+\\s+)*[\"']?(?:/|~|/root|/home(?:/[^\\\\/\\s\"';&|]+)?|/Users(?:/[^\\\\/\\s\"';&|]+)?|/mnt/[A-Za-z](?:/Users(?:/[^\\\\/\\s\"';&|]+)?)?|\\$\\{?(?:HOME|USERPROFILE)\\}?|\\$env:(?:USERPROFILE|HOME|SystemDrive)|%(?:USERPROFILE|SystemDrive)%|[A-Za-z]:(?:[\\\\/]Users(?:[\\\\/][^\\\\/\\s\"';&|]+)?)?)[\\\\/]?\\*?[\"']?(?=[\\s;&|)]|$)",
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?(?:rm|rmdir|rd|del|erase|ri|Remove-Item)\\s+(?:[^\\s;&|]+\\s+){0,32}[\"']?(?:/|~|/root|/home(?:/[^\\\\/\\s\"';&|]+)?|/Users(?:/[^\\\\/\\s\"';&|]+)?|/mnt/[A-Za-z](?:/Users(?:/[^\\\\/\\s\"';&|]+)?)?|\\$\\{?(?:HOME|USERPROFILE)\\}?|\\$env:(?:USERPROFILE|HOME|SystemDrive)|%(?:USERPROFILE|SystemDrive)%|[A-Za-z]:(?:[\\\\/]Users(?:[\\\\/][^\\\\/\\s\"';&|]+)?)?)[\\\\/]?\\*?[\"']?(?=[\\s;&|)]|$)",
       "message": "A delete aimed at the filesystem root or a home directory. No task needs either one gone, and nothing deleted there comes back. Name the directory you actually mean."
+    },
+    {
+      "id": "rm-empty-variable",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?(?:rm|rmdir|rd|del|erase|ri|Remove-Item)\\s+(?:[^\\s;&|]+\\s+){0,32}[\"']?\\$(?:\\{\\w+\\}|(?!(?:PWD|env:(?:TEMP|TMP|APPDATA|LOCALAPPDATA))\\b)(?:env:)?\\w+)[\"']?[\\\\/][\"']?\\*?[\"']?(?=[\\s;&|)]|$)",
+      "message": "If the variable is empty or unset, this deletes from the root: `rm -rf \"$DIR/\"*` becomes `rm -rf /*`, and an installer that shipped that line deleted its users' files. A variable set in one shell call is gone in the next. Write `\"${DIR:?}/\"`, which stops the shell when the variable is empty; in PowerShell, test the variable before the delete."
+    },
+    {
+      "id": "trap-deferred-delete",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "(?:\\b|(?<=\\\\[nrt]))trap\\s+'[^'$]*\\brm\\s+(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)\\s[^']*\\$",
+      "message": "In single quotes the variable is read when the trap fires, not when it is set, so the delete hits whatever the variable holds at exit. An agent's own test helper deleted a home directory this way: a later change pointed the variable at $HOME before the script ended. Expand it when the trap is set, from a path mktemp made: `trap \"rm -rf -- '$tmp'\" EXIT`."
+    },
+    {
+      "id": "delete-in-script",
+      "pathRegex": "\\.(?:sh|bash|zsh|ksh|ps1|psm1|bat|cmd)$|/(?:Makefile|makefile|GNUmakefile|Dockerfile|justfile|package\\.json)$|/\\.husky/[^/]+$|/\\.github/workflows/[^/]+\\.ya?ml$",
+      "contentRegex": "(?:\\\\[nrt]|[;&|({'`]|\\\\\"|\"(?:new_string|content)\":\")\\s*(?:sudo\\s+)?(?:rm|rmdir|rd|del|erase|ri|Remove-Item)\\s+(?:(?:[^\\s;&|\"'\\\\]|\\\\\\\\)+\\s+){0,32}(?:\\\\\"|')?(?:(?:/|~|\\$\\{?(?:HOME|USERPROFILE)\\}?|\\$env:(?:USERPROFILE|HOME|SystemDrive)|%(?:USERPROFILE|SystemDrive)%|[A-Za-z]:|/mnt/[A-Za-z])(?:\\\\\"|')?(?:/|\\\\\\\\)?|\\$(?:\\{\\w+\\}|(?!(?:PWD|env:(?:TEMP|TMP|APPDATA|LOCALAPPDATA))\\b)(?:env:)?\\w+)(?:\\\\\"|')?(?:/|\\\\\\\\))(?:\\\\\"|')?\\*?(?:\\\\\"|')?(?=\\s|[;&|)]|\\\\[nrt]|\"|$)|(?:\\b|(?<=\\\\[nrt]))trap\\s+'[^'$]*\\brm\\s+(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)\\s[^']*\\$",
+      "message": "This script deletes the root, a home directory, a path that is the root when its variable is empty, or, from a single-quoted trap, whatever a variable holds when the script ends. It runs later, where the guard never sees it as a command: that is how an agent's own test helper deleted a home directory. Delete what the script created, by the path mktemp gave it; write `\"${DIR:?}/\"`; in a trap, expand the path when it is set: `trap \"rm -rf -- '$tmp'\" EXIT`."
+    },
+    {
+      "id": "tilde-directory",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?(?:mkdir|md|cp|mv)\\b[^;&|\\n]*\\s(?:[\"']~(?=[\"'/])|\\\\~|\\./~(?=[/\\s;&|)\"']|$))",
+      "message": "A quoted or escaped ~ is not the home directory: this makes a directory or file named ~ here. An agent made one by mistake, and the `rm -rf *` that followed in the parent expanded ~ to the real home. Use $HOME or an unquoted ~ for home, and another name for anything else."
     },
     {
       "id": "force-push",
