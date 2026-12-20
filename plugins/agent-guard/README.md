@@ -31,8 +31,9 @@ When several rules fire on one call, a block wins wherever it sits in the file, 
 message. Otherwise every ask and warning that fired reaches the model together, and one ask is
 enough for the prompt.
 
-Every verdict is one line in `.claude/agent-guard.log`: time, verdict, rule, and the path or
-command, cut to 300 characters.
+Every verdict is one line in `.claude/agent-guard.log`: time, verdict (`BLOCK`, `ASK`, `WARN`,
+`OBSERVE`, `BYPASS`, or `STOP` for a line the Stop hook found), rule, and the path or command, cut
+to 300 characters.
 
 ## Presets: choosing a level of strictness
 
@@ -232,6 +233,7 @@ At the top level, beside `rules`:
 | `extends` | A preset name, or a list of them. See [Presets](#presets-choosing-a-level-of-strictness). |
 | `actions` | `{ "rule-id": "block" \| "ask" \| "warn" \| "off" }` for rules inherited from a preset. |
 | `stopGate` | A command, or `{ "command", "tries" }`, run when a turn ends. See [The Stop hook](#the-stop-hook). |
+| `mode` | `"enforce"` (the default) or `"observe"`. See [Observe mode](#observe-mode). Read from the project's own file only; a preset cannot set it. |
 | `description` | Free text. Ignored by the engine. |
 
 Conditions are ANDed — `path` plus `content` fires only when both match, which is how you write a
@@ -275,6 +277,24 @@ line, but the call goes through. After a week the log says whether it fires on r
 gets in the way — then promote it to `ask` or `block`, or delete it. The point is to decide on
 evidence rather than on impression.
 
+## Observe mode
+
+The same, for a whole level at once:
+
+```json
+{ "extends": "strict", "mode": "observe" }
+```
+
+Every rule that would block or ask warns instead: the model reads its message, the call goes
+through, and the log records an `OBSERVE` line. The Stop hook shows the owner what it would have
+sent back, and logs it the same way; the `stopGate` is not a rule and runs as configured. After a
+week, the `OBSERVE` lines say which rules to turn down in `actions` before the mode line goes.
+
+`check.js` checks a project in observe mode as if it enforced, since its cases say what the rules
+do. `AGENT_GUARD_ENFORCE=1` does the same for the guard. Nothing outside the file can switch a
+project into observe mode, and in `standard` the agent cannot write it there
+(`guard-off-in-settings`).
+
 ## Escape hatch
 
 `AGENT_GUARD_OFF=1` turns every rule into a pass and records a `BYPASS` line. For the genuine
@@ -294,7 +314,7 @@ cannot disarm everything in silence.
 node scripts/selftest.js
 ```
 
-58 cases covering both path conventions, tool scoping (`Monitor` and `NotebookEdit` included), the three actions and which one wins, the
+63 cases covering both path conventions, tool scoping (`Monitor` and `NotebookEdit` included), observe mode, the three actions and which one wins, the
 log, the escape hatch, every fail-open path, how presets resolve (order, replacement, `actions`,
 diamonds and cycles), the Stop hook's text re-check and gate, and `check.js` catching a slow
 pattern. Run it after touching the engine.

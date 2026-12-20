@@ -36,7 +36,7 @@ That is the whole design. `CLAUDE.md` describes; this decides.
 ## Install
 
 ```bash
-claude plugin marketplace add /path/to/agent-guard
+claude plugin marketplace add Zoyberlo/agent-guard
 ```
 
 ```bash
@@ -55,7 +55,12 @@ For every shape a rules file can take, start from
 [the example](./plugins/agent-guard/examples/agent-guard.example.json).
 
 Hooks are read when a session starts, so the guard goes live in the
-**next** session, not the current one.
+**next** session, or after `/reload-plugins`.
+
+New to plugins, or on the desktop app? [docs/install.md](./docs/install.md)
+walks through it: installing, a first rules file, checking that it works,
+reading the log, trying a stricter level in observe mode, and turning a
+rule off. [CHANGELOG.md](./CHANGELOG.md) says what changed in each version.
 
 ## A rule
 
@@ -177,6 +182,8 @@ plugins/agent-guard/
   examples/                        a starting rules file, and cases for it
   THIRD-PARTY-NOTICES.md           the licence of the secret formats taken from gitleaks
 tools/gen-presets.js               writes presets/ from readable sources; CI fails if they differ
+docs/install.md                    installing it, for someone who never installed a plugin
+CHANGELOG.md                       what changed in each version, and what to do about it
 docs/research/                     the research the roadmap rests on, and probe.js to re-check it
 ```
 

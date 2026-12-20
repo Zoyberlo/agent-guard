@@ -71,6 +71,8 @@ function fire(payload) {
       ...process.env,
       CLAUDE_PROJECT_DIR: projectDir,
       AGENT_GUARD_OFF: '',
+      // The cases say what the rules do; a project in observe mode is checked as if it enforced.
+      AGENT_GUARD_ENFORCE: '1',
       // The engine must answer from the same file this is analysing.
       ...(rulesFile ? { AGENT_GUARD_RULES: rulesFile } : {}),
     },

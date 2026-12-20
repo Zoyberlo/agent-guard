@@ -98,9 +98,9 @@
     },
     {
       "id": "guard-off-in-settings",
-      "pathRegex": "/\\.claude/settings(?:\\.local)?\\.json$",
-      "contentRegex": "AGENT_GUARD_OFF|disableAllHooks\\\\?\"\\s*:\\s*true|agent-guard@[\\w.-]+\\\\?\"\\s*:\\s*false",
-      "message": "This setting turns the guard off: AGENT_GUARD_OFF, disableAllHooks (every hook, from the next call on), or agent-guard set to false under enabledPlugins. That is the owner's switch, not the agent's. If a rule is in the way, say which and why, and let the owner decide."
+      "pathRegex": "/\\.claude/(?:settings(?:\\.local)?|agent-guard)\\.json$",
+      "contentRegex": "AGENT_GUARD_OFF|disableAllHooks\\\\?\"\\s*:\\s*true|agent-guard@[\\w.-]+\\\\?\"\\s*:\\s*false|^(?![\\s\\S]*?\"old_string\":\"(?:[^\"\\\\]|\\\\.)*?mode\\\\?\"\\s*:\\s*\\\\?\"observe)[\\s\\S]*?\"(?:new_string|content)\":\"(?:[^\"\\\\]|\\\\.)*?mode\\\\?\"\\s*:\\s*\\\\?\"observe",
+      "message": "This turns the guard off or down: AGENT_GUARD_OFF, disableAllHooks (every hook, from the next call on), agent-guard set to false under enabledPlugins, or observe mode in agent-guard.json, where nothing blocks. That is the owner's switch, not the agent's. If a rule is in the way, say which and why, and let the owner decide. If the owner already set observe mode, change the file with Edit and leave that line as it is."
     },
     {
       "id": "guard-files-by-shell",

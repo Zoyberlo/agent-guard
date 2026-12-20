@@ -21,7 +21,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { actionOf, findConfig, matchRules, resolve, toolsOf } = require('./rules');
+const { actionOf, findConfig, matchRules, modeOf, resolve, toolsOf } = require('./rules');
 
 const SHOWN = 30;
 const TAIL = 120;
@@ -93,6 +93,17 @@ function addedLines() {
   return { top, lines: found };
 }
 
+// One line per rule and place, in the same log as the guard's verdicts. Best-effort, like there.
+let verdictWord = 'STOP';
+function logLines(found) {
+  try {
+    const lines = found.map((f) => [new Date().toISOString(), verdictWord, f.rule.id || 'unnamed', `${f.at} ${f.text}`.replace(/\s+/g, ' ').slice(0, 300)].join('\t'));
+    fs.appendFileSync(path.join(projectDir, '.claude', 'agent-guard.log'), lines.join('\n') + '\n');
+  } catch {
+    // Logging never affects the verdict.
+  }
+}
+
 // --- 1. text rules on added lines --------------------------------------------------------------
 
 function recheckText(rules, payload) {
@@ -136,6 +147,7 @@ function recheckText(rules, payload) {
     // Without the state the report may repeat next turn; still worth sending.
   }
 
+  logLines(fresh);
   const list = fresh.slice(0, SHOWN).map((f) => `  ${f.at} [${f.rule.id}]: ${f.text.slice(0, 140)}`);
   if (fresh.length > SHOWN) list.push(`  ...and ${fresh.length - SHOWN} more`);
   const why = [...new Set(fresh.map((f) => f.rule))].map((r) => `[${r.id}] ${r.message}`);
@@ -249,25 +261,32 @@ function main() {
   if (!found || found.error) return;
 
   const { rules } = resolve(found.config, { label: path.basename(found.file) });
+  const { mode } = modeOf(found.config);
+  if (mode === 'observe') verdictWord = 'OBSERVE';
+  const notices = [];
 
   // Sent back once already this turn: the lines it named are in the session's state, so the
   // text check would only repeat itself. The gate still runs; it has its own limit.
   if (!payload.stop_hook_active) {
     const report = recheckText(rules, payload);
-    if (report) {
+    if (report && mode === 'observe') {
+      // Not sent back: the owner sees what would have been, and the log keeps it. The gate is not
+      // a rule, so it still runs as configured.
+      notices.push(`agent-guard (observe mode), this stop would have been sent back:\n${report}`);
+    } else if (report) {
       process.stderr.write(report + '\n');
       process.exit(2);
     }
   }
 
   const gate = gateOf(found.config);
-  if (!gate) return;
-  const verdict = checkGate(gate, payload);
+  const verdict = gate ? checkGate(gate, payload) : null;
   if (verdict && verdict.block) {
     process.stderr.write(verdict.block + '\n');
     process.exit(2);
   }
-  if (verdict && verdict.giveUp) process.stdout.write(JSON.stringify({ systemMessage: verdict.giveUp }));
+  if (verdict && verdict.giveUp) notices.push(verdict.giveUp);
+  if (notices.length) process.stdout.write(JSON.stringify({ systemMessage: notices.join('\n\n') }));
 }
 
 try {

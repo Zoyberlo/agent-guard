@@ -51,7 +51,7 @@ Done so far, in order:
   - The secret formats come with `THIRD-PARTY-NOTICES.md` for gitleaks.
 - [ ] `PreSkillShellCommand` and `ConfigChange`: their input is read on a live session first.
 - [ ] What block and ask do in bypassPermissions, on a live session.
-- [ ] Rolling a level out.
+- [x] Rolling a level out: observe mode, `CHANGELOG.md`, and `docs/install.md`.
 
 ### baseline holds in the form it recommends
 

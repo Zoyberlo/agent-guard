@@ -205,6 +205,34 @@ check('one tool written as a string means that tool, not a substring', () => {
 
 // --- fail-open behaviour: a broken guard must never wedge a session -----------------------------
 
+// --- observe mode ------------------------------------------------------------------------------
+
+const OBSERVED = {
+  mode: 'observe',
+  rules: [
+    { id: 'no-push', tools: ['Bash'], command: 'git push', message: 'never' },
+    { id: 'publish', action: 'ask', tools: ['Bash'], command: 'npm publish', message: 'owner decides' },
+  ],
+};
+
+check('observe: a block becomes a warning, and is logged', () => {
+  const r = run({ tool_name: 'Bash', tool_input: { command: 'git push' } }, { config: OBSERVED });
+  return r.code === 0 && r.context.includes('observe mode: it would block this') && /\tOBSERVE\tno-push\t/.test(r.log);
+});
+
+check('observe: an ask opens no prompt', () => {
+  const r = run({ tool_name: 'Bash', tool_input: { command: 'npm publish' } }, { config: OBSERVED });
+  return r.code === 0 && !r.out.permissionDecision && r.context.includes('would ask the owner first') && r.log.includes('\tOBSERVE\t');
+});
+
+check('observe: AGENT_GUARD_ENFORCE=1 enforces anyway', () =>
+  run({ tool_name: 'Bash', tool_input: { command: 'git push' } }, { config: OBSERVED, env: { AGENT_GUARD_ENFORCE: '1' } }).code === 2);
+
+check('observe: a mode that is neither is enforced, and named', () => {
+  const r = run({ tool_name: 'Bash', tool_input: { command: 'npm publish' } }, { config: { ...OBSERVED, mode: 'obsrve' } });
+  return r.out.permissionDecision === 'ask' && r.context.includes('"mode" is "obsrve"');
+});
+
 check('malformed stdin allows', () => run('not json at all').code === 0);
 
 check('empty tool_input allows', () =>
@@ -415,6 +443,15 @@ gitCheck('stop: a turn already sent back is not sent back for text again', () =>
   const out = stop(r.dir, { stop_hook_active: true });
   fs.rmSync(r.dir, { recursive: true, force: true });
   return out.code === 0;
+});
+
+gitCheck('stop: observe mode tells the owner and lets the turn end', () => {
+  const r = repo({ ...NO_TODO, mode: 'observe' });
+  r.write('a.js', 'one\n// TODO later\n');
+  const out = stop(r.dir);
+  const log = fs.readFileSync(path.join(r.dir, '.claude', 'agent-guard.log'), 'utf8');
+  fs.rmSync(r.dir, { recursive: true, force: true });
+  return out.code === 0 && JSON.parse(out.stdout).systemMessage.includes('a.js:2 [no-todo]') && /\tOBSERVE\tno-todo\ta\.js:2 /.test(log);
 });
 
 gitCheck('stop: no repository, no verdict', () => {

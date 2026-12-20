@@ -13,7 +13,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { actionOf, findConfig, matchRules, resolve } = require('./rules');
+const { actionOf, findConfig, matchRules, modeOf, resolve } = require('./rules');
 
 const projectDir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 
@@ -63,11 +63,29 @@ function main() {
   // and skipped; the rest of the set still holds.
   const { rules, problems } = resolve(found.config, { label: path.basename(found.file) });
   const { hits, broken, subject } = matchRules(rules, payload, projectDir);
-  const notes = [...problems, ...broken].map((p) => `agent-guard: ${p}. Tell the owner.`);
+  const { mode, problem } = modeOf(found.config);
+  const notes = [...problems, ...broken, ...(problem ? [problem] : [])].map((p) => `agent-guard: ${p}. Tell the owner.`);
 
   if (process.env.AGENT_GUARD_OFF === '1') {
     hits.forEach((rule) => log('BYPASS', rule.id, subject));
     if (notes.length) respond({ additionalContext: notes.join('\n\n') });
+    return;
+  }
+
+  // Observe mode: what would have blocked or asked is said to the model as a warning and logged,
+  // and the call goes through.
+  if (mode === 'observe') {
+    const held = hits.filter((rule) => actionOf(rule) !== 'warn');
+    const warns = hits.filter((rule) => actionOf(rule) === 'warn');
+    held.forEach((rule) => log('OBSERVE', rule.id, subject));
+    warns.forEach((rule) => log('WARN', rule.id, subject));
+    const would = (rule) => (actionOf(rule) === 'block' ? 'would block this' : 'would ask the owner first');
+    const context = [
+      ...held.map((rule) => `agent-guard [${rule.id || 'unnamed'}] (observe mode: it ${would(rule)}): ${rule.message}`),
+      ...warns.map(text),
+      ...notes,
+    ].join('\n\n');
+    if (context) respond({ additionalContext: context });
     return;
   }
 

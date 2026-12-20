@@ -1,0 +1,103 @@
+# Changelog
+
+What changed in each version of the agent-guard plugin, newest first. Rule ids, rule fields and
+preset names are a contract: a change to one is listed here, with what a project has to do about
+it. "Nothing to do" is said when that is the case.
+
+## Unreleased
+
+### Added
+
+- **Observe mode.** `"mode": "observe"` in a project's `agent-guard.json` turns every block and ask
+  into a warning the model reads, and logs it as `OBSERVE`, so a stricter level can run on a
+  project before it bites. The Stop hook shows the owner what it would have sent back instead of
+  sending it. `check.js` checks such a project as if it enforced. A preset cannot set the mode,
+  and in `standard` the agent cannot switch it on (`guard-off-in-settings`).
+- **The engine sees two more tools.** A command run through `Monitor` meets the Bash rules, and a
+  notebook cell (`NotebookEdit`) meets the Edit rules: `notebook_path` is read as the path and
+  `new_source` as the content.
+- **`baseline`**, now 11 rules: `wsl-unregister`, `rm-empty-variable` (`rm -rf "$DIR/"` with `DIR`
+  unchecked), `trap-deferred-delete` (a single-quoted trap that deletes a variable read at exit),
+  `delete-in-script` (the same deletes written into a script, re-checked at Stop), and
+  `tilde-directory` (a directory named `~`).
+- **`standard`**, now 55 rules of its own: `guard-files-by-shell`, `installed-plugins`,
+  `mcp-server-config` (ask), `mcp-server-add` (ask), `sql-drops-data`, `infra-teardown` (ask;
+  `strict` blocks it), `skip-git-hooks`, `gh-repo-delete`, `gh-cannot-undo` (ask),
+  `secrets-sent-out`, `test-file-deleted` (warn), `inline-code-delete` (warn).
+- The Stop hook logs each line it reports, as `STOP` (or `OBSERVE`).
+- `tools/gen-presets.js` writes the presets from readable sources, and CI fails when they differ.
+- `THIRD-PARTY-NOTICES.md`, for the secret formats taken from gitleaks.
+
+### Changed
+
+- `baseline`'s rules hold when the command goes through `git.exe`, `cmd /c` or `wsl.exe … -e`, the
+  form `git-on-wsl-share` itself recommends. `rm-root-or-home` also knows cmd's `rd` and `del`, a
+  profile by path (`C:\Users\<name>`, `/home/<name>`), and a drive or profile seen from WSL
+  (`/mnt/c`).
+- `guard-off-switch` also stops `claude plugin disable` or `uninstall` of agent-guard and removing
+  its marketplace. `guard-off-in-settings` also stops `disableAllHooks`, agent-guard set to false
+  under `enabledPlugins`, and observe mode added to `agent-guard.json`.
+- `database-wipe` also stops `drizzle-kit push --force` and a Prisma shadow database on a remote
+  host.
+- `secret-in-content` knows 15 token formats, up from 7: Anthropic, OpenAI, Google, npm, PyPI,
+  SendGrid, Telegram, Slack webhooks, and every GitHub token prefix.
+- `suppression-added` also warns on a test switched off in pytest, with `.only`, or with Jasmine's
+  `fit` and `fdescribe`, and no longer warns on one that was already in the text being replaced.
+
+Every rule above stops more than it did, except that `suppression-added` no longer warns about a
+skip the owner already had. A project that wants an old behaviour
+back sets the rule's id in `actions` (`"warn"` or `"off"`), or replaces the rule with its own of
+the same id.
+
+## 0.3.0 (2026-12-20)
+
+### Added
+
+- **`standard`**, 43 rules on top of `baseline`: 14 block, 8 ask, 21 warn. Secrets and `.env`
+  files, switching the guard off, a pipe hiding a failing test's exit code, PowerShell 5.1 writing
+  a BOM, Windows git on a WSL share, `pkill -f` matching its own shell, a formatter run over the
+  whole tree, and more, each traced to something that went wrong in a real project.
+- **`strict`**, extending `standard`: 20 of its warnings promoted to block or ask, and repository
+  state and infrastructure left to the owner (state-changing git, `gh` and `glab`, CI, deploys, new
+  tools, new dependencies).
+- **Add-ons** beside a level: `english-only`, `no-em-dash`, `plain-commits`, `study-only`,
+  `laravel`. `baseline` gains `docker-volumes`.
+- **A rule can ask.** `"action": "ask"` opens the owner's permission prompt; the model gets the
+  message either way.
+- **The Stop hook.** When a turn ends, every blocking content rule is applied again to each line
+  added since `HEAD`, untracked files included, so a line written by `sed`, a script or a generator
+  is caught. A project's `stopGate` command runs on the uncommitted changes and sends a failure
+  back to the model at most `tries` times.
+- `check.js` reports a regex that takes too long on a long input as `SLOW`.
+
+### Changed
+
+- A warning reaches the model through `additionalContext`. Before, it went to stderr on exit 0,
+  which the model never sees. Nothing to do.
+- A `tools` written as one string means that tool, not a substring of the tool's name. A rule that
+  relied on the substring (`"tools": "EditWrite"`) names its tools as a list.
+- Matching lives in `rules.js`, shared by the guard, the Stop hook and the checker.
+
+## 0.2.0 (2026-12-20)
+
+### Added
+
+- **Presets.** A rules file can `extends` presets that ship with the plugin, set an inherited
+  rule's action through `actions`, and replace one by giving its own rule the same `id`.
+- **`baseline`**, the first level: a delete aimed at the root or a home directory, a plain force
+  push, `git reset --hard` and its relatives, `git clean -f`, hand edits under `.git/`. Every rule
+  blocks.
+- A project that extends a preset inherits its cases in `check.js`.
+- The hook also sees PowerShell.
+
+## 0.1.0 (2026-09-06)
+
+### Added
+
+- The PreToolUse guard: a project-agnostic engine that takes its rules from each repository's
+  `.claude/agent-guard.json`, matches them on path, command and content, and blocks or warns.
+- `check.js`, which fires every rule through the guard and reports it live, `DEAD`, `SHADOWED` or
+  unprovable, and with `--cases` checks what each rule must stop and must leave alone. `--rules`
+  checks a rules file before it is installed anywhere.
+- `selftest.js`, and CI that runs it and the shipped example rules.
+- `AGENT_GUARD_OFF=1`, the owner's escape hatch, logged as `BYPASS`.

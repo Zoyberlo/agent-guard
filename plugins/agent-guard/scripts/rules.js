@@ -217,14 +217,27 @@ function matchRules(rules, payload, projectDir) {
   return { hits, broken, subject: filePath || command || tool };
 }
 
+// "mode" in the project's own rules file. In observe mode a block or an ask becomes a warning and
+// is logged as OBSERVE, so a stricter level can run on a project before it bites. A preset cannot
+// set it: what a level does is the project's decision. AGENT_GUARD_ENFORCE=1 forces enforce, which
+// is how check.js tests what the rules would do; nothing can force observe from outside the file.
+const MODES = ['enforce', 'observe'];
+function modeOf(config) {
+  if (process.env.AGENT_GUARD_ENFORCE === '1' || !config || config.mode === undefined) return { mode: 'enforce' };
+  if (MODES.includes(config.mode)) return { mode: config.mode };
+  return { mode: 'enforce', problem: `"mode" is ${JSON.stringify(config.mode)}, not "enforce" or "observe", so every rule is enforced` };
+}
+
 module.exports = {
   ACTIONS,
+  MODES,
   PRESETS_DIR,
   actionOf,
   findConfig,
   listPresets,
   loadPreset,
   matchRules,
+  modeOf,
   resolve,
   toolsOf,
 };

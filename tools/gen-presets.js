@@ -389,9 +389,11 @@ preset('standard', {
     },
     {
       id: 'guard-off-in-settings',
-      pathRegex: R`/\.claude/settings(?:\.local)?\.json$`,
-      contentRegex: R`AGENT_GUARD_OFF|disableAllHooks\\?"\s*:\s*true|agent-guard@[\w.-]+\\?"\s*:\s*false`,
-      message: 'This setting turns the guard off: AGENT_GUARD_OFF, disableAllHooks (every hook, from the next call on), or agent-guard set to false under enabledPlugins. That is the owner\'s switch, not the agent\'s. If a rule is in the way, say which and why, and let the owner decide.',
+      pathRegex: R`/\.claude/(?:settings(?:\.local)?|agent-guard)\.json$`,
+      // Observe mode counts only when the text being written adds it: an edit beside a mode line the
+      // owner set carries it in old_string too, and passes.
+      contentRegex: R`AGENT_GUARD_OFF|disableAllHooks\\?"\s*:\s*true|agent-guard@[\w.-]+\\?"\s*:\s*false|^(?![\s\S]*?"old_string":"(?:[^"\\]|\\.)*?mode\\?"\s*:\s*\\?"observe)[\s\S]*?"(?:new_string|content)":"(?:[^"\\]|\\.)*?mode\\?"\s*:\s*\\?"observe`,
+      message: 'This turns the guard off or down: AGENT_GUARD_OFF, disableAllHooks (every hook, from the next call on), agent-guard set to false under enabledPlugins, or observe mode in agent-guard.json, where nothing blocks. That is the owner\'s switch, not the agent\'s. If a rule is in the way, say which and why, and let the owner decide. If the owner already set observe mode, change the file with Edit and leave that line as it is.',
     },
     {
       id: 'guard-files-by-shell',
@@ -820,6 +822,10 @@ preset('standard', {
   hit('marketplace remove', bash('claude plugin marketplace remove zoyberlo-plugins'), 'guard-off-switch'),
   quiet('plugin list', bash('claude plugin list')),
   quiet('another plugin disabled', bash('claude plugin disable some-other-plugin')),
+  hit('observe mode added', edit('/p/.claude/agent-guard.json', '"mode": "observe",'), 'guard-off-in-settings'),
+  hit('rules written whole in observe mode', write('/p/.claude/agent-guard.json', '{"extends": "strict", "mode": "observe"}'), 'guard-off-in-settings'),
+  hit('an edit beside the owner\'s observe line', { tool_name: 'Edit', tool_input: { file_path: '/p/.claude/agent-guard.json', old_string: '"mode": "observe",\n  "rules": []', new_string: '"mode": "observe",\n  "rules": [{"id": "x", "path": "/y/", "message": "z"}]' } }, 'guard-itself', 'warn'),
+  hit('enforce mode', edit('/p/.claude/agent-guard.json', '"mode": "enforce",'), 'guard-itself', 'warn'),
   hit('settings by redirect', bash('echo \'{"disableAllHooks":true}\' > .claude/settings.local.json'), 'guard-files-by-shell'),
   hit('settings by tee', bash('jq \'.x=1\' s.json | tee ~/.claude/settings.json'), 'guard-files-by-shell'),
   hit('settings by sed -i', bash("sed -i 's/true/false/' .claude/settings.json"), 'guard-files-by-shell'),
