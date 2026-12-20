@@ -56,9 +56,9 @@ Done so far, in order:
 - [x] Block and ask in each permission mode, headless: a block holds in all four modes,
   `bypassPermissions` included, and an ask is refused in all four. In an interactive
   `bypassPermissions` session an ask still prompts the owner. The guard needs no change for them.
-- [ ] A refused reload is shown to nobody, and the file stays for the next session to load. The
-  Stop hook reads the turn's `reload of` lines and tells the owner, so the change is undone or
-  meant.
+- [x] A refused reload is shown to nobody by Claude Code, and the file stays for the next session to
+  load. The ConfigChange hook notes it for the session, and the Stop hook tells the owner once,
+  while the file still has the change. Checked on a live session.
 - [x] Rolling a level out: observe mode, `CHANGELOG.md`, and `docs/install.md`.
 
 ### baseline holds in the form it recommends

@@ -382,16 +382,20 @@ function reload(config, settings, { source = 'local_settings', env = {} } = {}) 
   const dir = makeProject(config);
   const file = path.join(dir, '.claude', 'settings.local.json');
   fs.writeFileSync(file, settings);
+  const session_id = `selftest-reload-${process.pid}-${++reloads}`;
   const res = spawnSync(process.execPath, [CONFIG], {
-    input: JSON.stringify({ hook_event_name: 'ConfigChange', source, file_path: file }),
+    input: JSON.stringify({ hook_event_name: 'ConfigChange', source, file_path: file, session_id }),
     encoding: 'utf8',
     env: { ...process.env, CLAUDE_PROJECT_DIR: dir, ...env },
   });
   const logFile = path.join(dir, '.claude', 'agent-guard.log');
   const log = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '';
   fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(reloadNotes(session_id), { force: true });
   return { code: res.status, stderr: res.stderr || '', log };
 }
+let reloads = 0;
+const reloadNotes = (session) => path.join(os.tmpdir(), `agent-guard-reloads-${session}.json`);
 const OFF = '{ "disableAllHooks": true }';
 
 check('reload: hooks switched off in a file is refused, and logged', () => {
@@ -442,6 +446,70 @@ function stop(dir, payload = {}) {
 
 const hasGit = spawnSync('git', ['--version']).status === 0;
 const gitCheck = (name, fn) => check(name, () => (hasGit ? fn() : (console.log(`  skip ${name}: no git`), true)));
+
+// A settings file outside the repository, as user settings are, refused in session `session`.
+function refuseIn(dir, session, settings = OFF) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-guard-home-'));
+  fs.mkdirSync(path.join(home, '.claude'));
+  const file = path.join(home, '.claude', 'settings.json');
+  fs.writeFileSync(file, settings);
+  const res = spawnSync(process.execPath, [CONFIG], {
+    input: JSON.stringify({ hook_event_name: 'ConfigChange', source: 'user_settings', file_path: file, session_id: session }),
+    encoding: 'utf8',
+    env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+  });
+  return { code: res.status, home, file };
+}
+const message = (out) => (out.stdout ? JSON.parse(out.stdout).systemMessage : '');
+
+gitCheck('stop: a refused reload is told to the owner once, not to the model', () => {
+  const r = repo({ extends: 'standard' });
+  const session_id = `selftest-stop-reload-${process.pid}`;
+  const refused = refuseIn(r.dir, session_id);
+  const first = stop(r.dir, { session_id });
+  const second = stop(r.dir, { session_id });
+  fs.rmSync(r.dir, { recursive: true, force: true });
+  fs.rmSync(refused.home, { recursive: true, force: true });
+  return refused.code === 2 && first.code === 0 && first.stderr === '' &&
+    message(first).includes('refused to load a settings change') && message(first).includes(refused.file) &&
+    second.stdout === '' && !fs.existsSync(reloadNotes(session_id));
+});
+
+gitCheck('stop: a refused reload already undone in the file is not told', () => {
+  const r = repo({ extends: 'standard' });
+  const session_id = `selftest-stop-undone-${process.pid}`;
+  const refused = refuseIn(r.dir, session_id);
+  fs.writeFileSync(refused.file, '{}');
+  const out = stop(r.dir, { session_id });
+  fs.rmSync(r.dir, { recursive: true, force: true });
+  fs.rmSync(refused.home, { recursive: true, force: true });
+  return refused.code === 2 && out.code === 0 && out.stdout === '' && !fs.existsSync(reloadNotes(session_id));
+});
+
+gitCheck('stop: observe mode tells the owner what a reload would have met', () => {
+  const r = repo({ extends: 'standard', mode: 'observe' });
+  const session_id = `selftest-stop-observe-${process.pid}`;
+  const let_through = refuseIn(r.dir, session_id);
+  const out = stop(r.dir, { session_id });
+  fs.rmSync(r.dir, { recursive: true, force: true });
+  fs.rmSync(let_through.home, { recursive: true, force: true });
+  return let_through.code === 0 && out.code === 0 && message(out).includes('(observe mode) let a settings change load') &&
+    !message(out).includes('refused to load');
+});
+
+gitCheck('stop: a stop sent back keeps the refused reload for the next one', () => {
+  const r = repo({ extends: 'standard', rules: NO_TODO.rules });
+  const session_id = `selftest-stop-kept-${process.pid}`;
+  const refused = refuseIn(r.dir, session_id);
+  r.write('a.js', 'one\n// TODO later\n');
+  const sentBack = stop(r.dir, { session_id });
+  const next = stop(r.dir, { session_id });
+  fs.rmSync(r.dir, { recursive: true, force: true });
+  fs.rmSync(refused.home, { recursive: true, force: true });
+  fs.rmSync(path.join(os.tmpdir(), `agent-guard-stop-${session_id}.json`), { force: true });
+  return sentBack.code === 2 && sentBack.stdout === '' && next.code === 0 &&
+    message(next).includes('refused to load a settings change');
+});
 
 gitCheck('stop: a line written past the editor is caught, with its place', () => {
   const r = repo(NO_TODO);

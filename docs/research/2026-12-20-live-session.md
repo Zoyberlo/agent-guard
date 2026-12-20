@@ -93,7 +93,12 @@ write the shell rule does not recognise, such as one from a script:
 | with `scripts/config.js` | refused, logged `BLOCK guard-off-in-settings reload of …` | blocked |
 
 Claude Code shows a refused reload to nobody, and the file stays on disk with the change, so the
-next session loads it. The log line is the only record (ROADMAP 0.4 has the follow-up).
+next session loads it. So `config.js` notes each refusal for the session, and the Stop hook tells
+the owner when the turn ends, while the file still has the change. In the run with `config.js`,
+the Stop hook (whose output `live-probe.sh` copies) showed:
+"agent-guard refused to load a settings change, because it turns the guard off
+[guard-off-in-settings]", the file's path, and what to do. The probe project has no commit, so the
+Stop hook's git checks fail there; the notice gets through anyway.
 
 What changed: `scripts/config.js`, registered for `ConfigChange` with matcher
 `user_settings|project_settings|local_settings`. It judges the new file as a `Write` of it, by the

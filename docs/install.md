@@ -90,7 +90,7 @@ the rule's id, and the path or command it was about.
 
 | verdict | means |
 | --- | --- |
-| `BLOCK` | the call was refused, and the model was told why; with `reload of` and a settings file, a settings change was kept from taking effect, and nobody was told |
+| `BLOCK` | the call was refused, and the model was told why; with `reload of` and a settings file, a settings change was kept from taking effect, and the owner is told when the turn ends |
 | `ASK` | the owner was asked; the log does not say what they answered |
 | `WARN` | the call went through, and the model was told the rule |
 | `OBSERVE` | observe mode: it would have blocked or asked, and only warned |
@@ -137,8 +137,9 @@ guard off or into observe mode.
 - **Is `node` found, and new enough?** Run `node --version` in the terminal you start Claude Code
   from; it must say 20 or more.
 - **A settings change you made does nothing?** If the log has `BLOCK` `guard-off-in-settings`
-  `reload of …`, the guard refused to load it mid-session because it turns the guard off. It takes
-  effect in the next session; to keep the guard, undo it.
+  `reload of …`, the guard refused to load it mid-session because it turns the guard off, and the
+  turn ended with a message naming the file. It takes effect in the next session; to keep the
+  guard, undo it.
 
 Every failure inside the guard lets the call through rather than blocking the session; that is
 deliberate.

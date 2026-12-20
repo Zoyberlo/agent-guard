@@ -13,6 +13,10 @@
 //    `tries` times a turn, and not again when nothing changed since the last failure. Then it
 //    gives up, tells the owner, and stays quiet until the code changes.
 //
+// 3. Settings reloads the ConfigChange hook refused this session (scripts/config.js). Claude Code
+//    shows them to nobody, and the file keeps the change, so the owner is told here, once, while the
+//    file still has it. The model is not: the owner may have made the change.
+//
 // Exit 2 sends stderr back to the model and the turn goes on. Every failure here allows the stop:
 // a broken check must not trap the session in a turn that cannot end.
 
@@ -22,6 +26,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { actionOf, findConfig, matchRules, modeOf, resolve, toolsOf } = require('./rules');
+const { clearReloads, readReloads, reloadNotice } = require('./config');
 
 const SHOWN = 30;
 const TAIL = 120;
@@ -255,6 +260,15 @@ function checkGate(gate, payload) {
 
 // --- the hook ----------------------------------------------------------------------------------
 
+// What the owner reads when the turn ends. A stop sent back to the model (exit 2) shows nothing,
+// so the noted reloads are cleared only here, and wait for the next stop otherwise.
+const notices = [];
+let reloadsOf = null;
+function finish() {
+  if (notices.length) process.stdout.write(JSON.stringify({ systemMessage: notices.join('\n\n') }));
+  if (reloadsOf !== null) clearReloads(reloadsOf);
+}
+
 function main() {
   const payload = JSON.parse(fs.readFileSync(0, 'utf8'));
   const found = findConfig(projectDir, process.env.AGENT_GUARD_RULES);
@@ -263,7 +277,12 @@ function main() {
   const { rules } = resolve(found.config, { label: path.basename(found.file) });
   const { mode } = modeOf(found.config);
   if (mode === 'observe') verdictWord = 'OBSERVE';
-  const notices = [];
+
+  if (readReloads(payload.session_id).length) {
+    reloadsOf = payload.session_id;
+    const notice = reloadNotice(rules, payload.session_id);
+    if (notice) notices.push(notice);
+  }
 
   // Sent back once already this turn: the lines it named are in the session's state, so the
   // text check would only repeat itself. The gate still runs; it has its own limit.
@@ -286,7 +305,6 @@ function main() {
     process.exit(2);
   }
   if (verdict && verdict.giveUp) notices.push(verdict.giveUp);
-  if (notices.length) process.stdout.write(JSON.stringify({ systemMessage: notices.join('\n\n') }));
 }
 
 try {
@@ -294,5 +312,6 @@ try {
 } catch (e) {
   // Not a repository, no HEAD yet, git missing: nothing to compare against, so the stop is allowed.
   // AGENT_GUARD_DEBUG=1 says which, for whoever is wondering why the hook is quiet.
-  if (process.env.AGENT_GUARD_DEBUG === '1') process.stdout.write(JSON.stringify({ systemMessage: `agent-guard stop: ${e.message}` }));
+  if (process.env.AGENT_GUARD_DEBUG === '1') notices.push(`agent-guard stop: ${e.message}`);
 }
+finish();

@@ -15,9 +15,11 @@ whether or not anything was read:
   its output would have been. An ask is refused the same way: Claude Code cannot ask there.
 - **`ConfigChange`** (`scripts/config.js`) runs when a settings file changes on disk mid-session.
   It refuses the reload when the new file turns the guard off, by the project's own
-  `guard-off-in-settings` rule (`standard`), so a script cannot do what an `Edit` may not.
+  `guard-off-in-settings` rule (`standard`), so a script cannot do what an `Edit` may not. The
+  owner is told when the turn ends.
 - **`Stop`** (`scripts/stop.js`) runs when a turn ends. It re-checks text rules on the lines the turn
-  added, and runs the project's own gate. See [The Stop hook](#the-stop-hook).
+  added, runs the project's own gate, and tells the owner of a settings reload refused. See
+  [The Stop hook](#the-stop-hook).
 
 ## How it splits
 
@@ -157,6 +159,10 @@ ends:
    tells the owner, and stays quiet until the code changes. A pass is remembered until the code
    changes, so an unchanged tree never runs it twice. State is kept in
    `.claude/agent-guard.state.json`.
+3. **Settings reloads refused this session.** Claude Code shows a refused reload to nobody, and the
+   file keeps the change, so the next session would load it unannounced. The owner is told once,
+   with the file's path, as long as the file still turns the guard off. The model is not told: the
+   owner may have made the change. A stop sent back to the model holds the notice for the next one.
 
 With the project on a WSL share (`\\wsl.localhost\<distro>\...`) and Claude Code on Windows, git
 and the gate run inside WSL, where they belong.
@@ -316,10 +322,6 @@ exception, not for a rule that is merely inconvenient — if it is inconvenient,
 
 ## Failure behaviour
 
-A refused settings reload is shown to nobody: Claude Code says nothing, so the `BLOCK` line in the
-log is the only record. The file stays on disk with the change in it, and the next session loads
-it; the session that refused it keeps the settings it had.
-
 Every failure path allows the call: unparseable input, a missing or malformed rules file, a broken
 regex in one rule. A guard that wedges a session is worse than one that misses a case. A malformed
 rules file or a broken rule is reported to the model, with a request to tell the owner, so it
@@ -331,7 +333,7 @@ cannot disarm everything in silence.
 node scripts/selftest.js
 ```
 
-69 cases covering both path conventions, tool scoping (`Monitor` and `NotebookEdit` included), a skill's shell commands, settings reloads, observe mode, the three actions and which one wins, the
+73 cases covering both path conventions, tool scoping (`Monitor` and `NotebookEdit` included), a skill's shell commands, settings reloads and the owner told of a refused one, observe mode, the three actions and which one wins, the
 log, the escape hatch, every fail-open path, how presets resolve (order, replacement, `actions`,
 diamonds and cycles), the Stop hook's text re-check and gate, and `check.js` catching a slow
 pattern. Run it after touching the engine.

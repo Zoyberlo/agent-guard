@@ -17,7 +17,7 @@ S="$(cd "$(dirname "$0")/../../plugins/agent-guard/scripts" && pwd)"
 P="${TMPDIR:-/tmp}/agent-guard-live-probe"
 LOG="$P.hooks.jsonl"
 
-rm -rf -- "${P:?}" "$LOG" && mkdir -p "$P/.claude/skills" && cd "$P" && git init -q
+rm -rf -- "${P:?}" "$LOG" "$P.stop.out" && mkdir -p "$P/.claude/skills" && cd "$P" && git init -q
 "$CLAUDE" --version
 "$NODE" --version
 
@@ -28,12 +28,15 @@ let payload; try { payload = JSON.parse(input); } catch { payload = { raw: input
 fs.appendFileSync(process.argv[3], JSON.stringify({ event: process.argv[2], payload }) + '\n');
 JS
 
+# The Stop hook, with what it shows the owner copied to $P.stop.out.
+printf '#!/bin/sh\n"%s" "%s/stop.js" | tee -a "%s"\n' "$NODE" "$S" "$P.stop.out" > "$P.stop.sh"
+
 # settings.json: logging hooks on every event checked, the guard on PreToolUse and
-# PreSkillShellCommand, and config.js on ConfigChange when $1 is "with".
+# PreSkillShellCommand, and config.js on ConfigChange and stop.js on Stop when $1 is "with".
 settings() {
-  "$NODE" - "$1" "$NODE" "$S" "$P.hooklog.js" "$LOG" <<'JS'
+  "$NODE" - "$1" "$NODE" "$S" "$P.hooklog.js" "$LOG" "$P.stop.sh" <<'JS'
 const fs = require('fs');
-const [arm, node, s, logger, log] = process.argv.slice(2);
+const [arm, node, s, logger, log, stopSh] = process.argv.slice(2);
 const logged = (ev) => ({ type: 'command', command: `"${node}" "${logger}" ${ev} "${log}"` });
 const guard = { type: 'command', command: `"${node}" "${s}/guard.js"` };
 const hooks = {
@@ -42,7 +45,10 @@ const hooks = {
   PreSkillShellCommand: [{ matcher: 'Bash|PowerShell', hooks: [logged('PreSkillShellCommand'), guard] }],
   ConfigChange: [{ hooks: [logged('ConfigChange')] }],
 };
-if (arm === 'with') hooks.ConfigChange[0].hooks.push({ type: 'command', command: `"${node}" "${s}/config.js"` });
+if (arm === 'with') {
+  hooks.ConfigChange[0].hooks.push({ type: 'command', command: `"${node}" "${s}/config.js"` });
+  hooks.Stop = [{ hooks: [{ type: 'command', command: `sh "${stopSh}"` }] }];
+}
 fs.writeFileSync('.claude/settings.json', JSON.stringify({ hooks }, null, 2));
 JS
 }
@@ -85,6 +91,10 @@ for arm in without with; do
   [ -f .claude/agent-guard.log ] && cut -f2-4 .claude/agent-guard.log
 done
 rm -f .claude/settings.local.json
+
+echo
+echo "=== what the Stop hook showed the owner"
+cat "$P.stop.out" 2>/dev/null || echo "(nothing)"
 
 echo
 echo "=== permission_mode and events the hooks received"
