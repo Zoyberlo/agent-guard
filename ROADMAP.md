@@ -31,7 +31,7 @@ and what of it was checked, is in [docs/research](docs/research/README.md).
 
 ## 0.4: close the holes, then add rules
 
-Done so far, in order:
+Released as 0.4.0 on 2026-12-20. Done, in order:
 
 - [x] `baseline` holds in the form it recommends: all six rows below.
 - [x] The engine sees `Monitor` and `NotebookEdit`; `disableAllHooks`, the plugin set to false,

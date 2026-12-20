@@ -4,7 +4,7 @@ What changed in each version of the agent-guard plugin, newest first. Rule ids, 
 preset names are a contract: a change to one is listed here, with what a project has to do about
 it. "Nothing to do" is said when that is the case.
 
-## Unreleased
+## 0.4.0 (2026-12-20)
 
 ### Added
 
@@ -51,6 +51,8 @@ it. "Nothing to do" is said when that is the case.
   SendGrid, Telegram, Slack webhooks, and every GitHub token prefix.
 - `suppression-added` also warns on a test switched off in pytest, with `.only`, or with Jasmine's
   `fit` and `fdescribe`, and no longer warns on one that was already in the text being replaced.
+- The install guide asks for Node 20 or newer. An old Node cannot read the guard's scripts, and
+  then no hook runs and nothing says so; tested with Node 8. Nothing to do on a current Node.
 
 Every rule above stops more than it did, except that `suppression-added` no longer warns about a
 skip the owner already had. A project that wants an old behaviour
