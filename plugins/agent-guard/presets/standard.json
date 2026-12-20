@@ -1,0 +1,287 @@
+{
+  "description": "baseline, plus the traps that quietly give a wrong result, and the files only the owner changes. Every rule here comes from something that went wrong in a real project. Traps start as warnings: the message reaches the model and the call goes through. Secrets and environment files ask the owner. A few have a safe alternative that does the same job, and block.",
+  "extends": "baseline",
+  "rules": [
+    {
+      "id": "curl-pipe-shell",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\b(?:curl|wget)\\b[^;&\\n]*\\|\\s*(?:sudo\\s+(?:-\\S+\\s+)*)?(?:(?:ba|z|da|k)?sh\\b|php\\s*(?:$|[;&|)])|python3?\\s+-\\s*(?:$|[;&|)])|node\\s*(?:-\\s*)?(?:$|[;&|)]))|\\b(?:(?:ba|z|da|k)?sh|source)\\s+<\\(\\s*(?:curl|wget)\\b|\\b(?:iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\\b[^;\\n]*\\|\\s*(?:iex|Invoke-Expression)\\b",
+      "message": "A downloaded script piped straight into a shell runs code nobody has read. Install from the distribution's packages or the language's package manager at a pinned version, or download the script, read it, then run it. If none of that fits, ask the owner."
+    },
+    {
+      "id": "database-wipe",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "^(?![\\s\\S]*(?:\\bDB_DATABASE=[\"']?[\\w.-]*test|--database[=\\s][\"']?[\\w.-]*test))[\\s\\S]*?(?:\\bartisan\\s+(?:migrate:(?:fresh|refresh|reset)|db:wipe)\\b|\\bdropdb\\b|\\b(?:DROP|drop)\\s+(?:DATABASE|SCHEMA|database|schema)\\b|\\b(?:rails|rake)\\s+db:(?:drop|reset|schema:load)\\b|\\bprisma\\s+migrate\\s+reset\\b|\\bmanage\\.py\\s+flush\\b|\\bsequelize(?:-cli)?\\s+db:drop\\b)",
+      "message": "This empties a database, and unless the command names a test database it is the one .env points at: the development data, which can take hours to rebuild. A test run wiped one this way. Name the test database in the command itself, which beats .env: DB_DATABASE=app_test php artisan migrate:fresh. Note that --env=testing alone falls back to .env when there is no .env.testing."
+    },
+    {
+      "id": "force-add-ignored",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+add\\b[^;&|\\n]*\\s(?:-[a-zA-Z]*f[a-zA-Z]*|--force)(?![\\w-])",
+      "message": "git add -f commits what .gitignore keeps out on purpose: secrets, build output, and the agent notes many projects keep untracked. Commit only what is tracked; if an ignored file really belongs in the repository, change .gitignore with the owner."
+    },
+    {
+      "id": "git-on-wsl-share",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\bgit(?:\\.exe)?\\b[^;&|\\n]*\\s[\"']?[\\\\/]{2}wsl(?:\\.localhost|\\$)[\\\\/]|\\b(?:cd|pushd|Set-Location|sl)\\s+[\"']?[\\\\/]{2}wsl(?:\\.localhost|\\$)[\\\\/][^;&|\\n]*(?:&&|;)\\s*git\\b",
+      "message": "Git from Windows on a \\\\wsl.localhost share leaves a stale .git/index.lock behind, reports every file as changed because of line endings, and trips \"dubious ownership\". Run git inside WSL: wsl.exe -d <distro> --cd <linux path> -e git ..."
+    },
+    {
+      "id": "delete-ci-config",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\b(?:rm|del|ri|Remove-Item|git\\s+rm)\\b[^;&|\\n]*(?:\\.gitlab-ci\\.ya?ml|\\.github[\\\\/]workflows)",
+      "message": "Deleting the CI file does not turn CI off. GitLab falls back to Auto DevOps, which builds and deploys on its own. To stop a job, disable it in the file, with the owner."
+    },
+    {
+      "id": "secret-in-content",
+      "tools": ["Edit", "Write", "Bash", "PowerShell"],
+      "contentRegex": "(?!AKIAIOSFODNN7EXAMPLE)AKIA[0-9A-Z]{16}|-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----|(?:\\b|(?<=\\\\[nrt]))(?:ghp_[A-Za-z0-9]{36}\\b|github_pat_[A-Za-z0-9_]{40,}|glpat-[A-Za-z0-9_-]{20}|sk_live_[A-Za-z0-9]{16,}|xox[abprs]-[A-Za-z0-9-]{10,})",
+      "message": "This writes a literal credential: an AWS key, a private key, or a GitHub, GitLab, Stripe or Slack token. A file in the tree gets committed and pushed, and a command lands in the transcript and the shell history. Read it from the environment or a secrets store, and let the owner put the value there."
+    },
+    {
+      "id": "guard-off-switch",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\bAGENT_GUARD_OFF\\s*=|\\$env:AGENT_GUARD_OFF\\b|\\b(?:export|setx)\\s+AGENT_GUARD_OFF\\b",
+      "message": "AGENT_GUARD_OFF is the owner's switch, not the agent's. If a rule is in the way, say which and why, and let the owner decide."
+    },
+    {
+      "id": "guard-off-in-settings",
+      "pathRegex": "/\\.claude/settings(?:\\.local)?\\.json$",
+      "content": "AGENT_GUARD_OFF",
+      "message": "AGENT_GUARD_OFF in the settings would turn every rule off for every session. That is the owner's switch, not the agent's."
+    },
+    {
+      "id": "kill-by-name",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\b(?:pkill|killall)\\b|\\btaskkill\\b[^;&|\\n]*[/-]IM\\b|\\bStop-Process\\b[^;&|\\n]*-Name\\b|\\bGet-Process\\s+(?!-Id\\b)[^;|\\n]*\\|\\s*Stop-Process\\b|\\bfuser\\b[^;&|\\n]*\\s-k\\b|\\bkill-port\\b|\\bkill\\b[^;&|\\n]*\\$\\(\\s*(?:pgrep|pidof)\\b|\\bartisan\\s+queue:restart\\b",
+      "message": "Stopping processes by name stops whatever matches, including what the owner started. It has closed a game with unsaved progress, stopped the owner's own model server, and restarted a queue worker the owner runs. Stop only what you started, by the PID you kept (kill <pid>, Stop-Process -Id <pid>)."
+    },
+    {
+      "id": "commit-secrets",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+add\\b[^;&|\\n]*\\s[\"']?[^\\s;&|\"']*(?:(?<![\\w.-])\\.env(?:\\.(?!(?:example|sample|dist|template)\\b)[\\w.-]+)?|\\.(?:jks|keystore|pem|key|p12|pfx)|keystore\\.properties)(?=[\"'\\s;&|)]|$)",
+      "message": "This stages an environment file, a key or a keystore. Once committed and pushed it is in the history for good, and a lost or leaked signing key cannot be replaced without breaking every install. Keep them untracked; commit an .env.example with the key names only."
+    },
+    {
+      "id": "invisible-characters",
+      "pathRegex": "^(?!.*/(?:node_modules|vendor|dist|build|\\.venv|venv|storage|\\.quasar|\\.next|target)/).*\\.(?:php|go|sql|js|mjs|cjs|ts|tsx|jsx|vue|svelte|css|scss|sass|less|py|rb|rs|java|kt|kts|cs|swift|dart|sh|ps1|bat|json|neon|xml|ya?ml|toml|ini|html?|svg|tmpl|twig|md)$",
+      "contentRegex": "\"(?:new_string|content)\":\"(?:[^\"\\\\]|\\\\.)*(?:\\\\(?:b|f|u000[0-8bBeEfF]|u001[0-9a-fA-F])|[\\u007F\\u200B\\uFEFF\\uFFFE\\uFFFD])",
+      "message": "The text being written holds an invisible or control character: a backspace, a form feed, a NUL, a byte-order mark, a zero-width space, or the U+FFFD that marks broken decoding. They come from escapes that were meant literally: \\b in a regex arrived as byte 0x08, a raw NUL made git treat a source file as binary, an escaped U+FEFF became a BOM in a committed doc. Write the escape as the source should show it, and check the result."
+    },
+    {
+      "id": "windows-device-name",
+      "pathRegex": "/(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9]|[Ll][Pp][Tt][1-9])(?:\\.[^/]*)?$",
+      "message": "On Windows CON, PRN, AUX, NUL, COM1-9 and LPT1-9 are devices, whatever the extension: a file named nul.css was written to the device and never existed. Choose another name."
+    },
+    {
+      "id": "system-settings",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\b(?:Set-WinSystemLocale|Set-WinUserLanguageList|Set-Culture|Set-TimeZone|Add-MpPreference|Set-MpPreference|bcdedit)\\b|\\bSet-ExecutionPolicy\\b(?![^;\\n]*-Scope\\s+Process)|\\btzutil(?:\\.exe)?\\s+/s\\b|\\breg(?:\\.exe)?\\s+(?:add|delete|import)\\s+[\"']?HK(?:LM|EY_LOCAL_MACHINE)|\\bnetsh\\s+advfirewall\\b|\\bSet-ItemProperty\\b[^;\\n]*\\bHKLM:",
+      "message": "This changes the machine, not the project: locale, time zone, Defender exclusions, execution policy, boot configuration, the firewall or machine-wide registry. Those are the owner's alone. Say what you need and why, and let the owner do it."
+    },
+    {
+      "id": "ps1-smart-quotes",
+      "pathRegex": "\\.ps1$",
+      "contentRegex": "\"(?:new_string|content)\":\"(?:[^\"\\\\]|\\\\.)*[\\u2018\\u2019\\u201C\\u201D]",
+      "message": "Windows PowerShell 5.1 reads a .ps1 without a BOM as the ANSI code page, where curly quotes turn into string delimiters and the script breaks somewhere else. Use straight quotes in scripts."
+    },
+    {
+      "id": "publish",
+      "action": "ask",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\b(?:npm|pnpm|yarn)\\s+publish\\b|\\btwine\\s+upload\\b|\\bcargo\\s+publish\\b|\\bvsce\\s+publish\\b|\\bgem\\s+push\\b|\\bdocker\\s+push\\b|\\bgh\\s+release\\s+create\\b|(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+push\\b[^;&|\\n]*?(?:--tags\\b|\\s(?:refs/tags/)?v\\d[\\w.-]*(?=[\"'\\s;&|)]|$))|\\s--publish\\b",
+      "message": "This publishes: a package, an image, a release, or a tag that a release workflow picks up. Publishing needs the owner's yes every time, and it cannot be fully taken back: one push from a mispointed origin would have published a whole private history."
+    },
+    {
+      "id": "persistent-env",
+      "action": "ask",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\bsetx\\b|\\[(?:System\\.)?Environment\\]::SetEnvironmentVariable\\b|>>?\\s*[\"']?(?:~|\\$HOME)/\\.(?:bashrc|zshrc|profile|bash_profile|zprofile)\\b|(?:>>?|\\bAdd-Content\\b|\\bSet-Content\\b)[^;\\n]*\\$PROFILE\\b",
+      "message": "This sets an environment variable for good, for every program the owner runs from now on. Environment variables are the owner's to create or change. Set it for this command only, or ask."
+    },
+    {
+      "id": "shell-profile",
+      "action": "ask",
+      "pathRegex": "/\\.(?:bashrc|zshrc|profile|bash_profile|zprofile)$|/(?:Microsoft\\.)?PowerShell_profile\\.ps1$",
+      "message": "This is the owner's shell profile: it runs in every shell they open. Change it only if they asked."
+    },
+    {
+      "id": "delete-agent-notes",
+      "action": "ask",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\b(?:rm|del|rmdir|rd|Remove-Item|ri)\\b[^;&|\\n]*(?:^|[\\s\"'/\\\\])\\.agent(?:[\\\\/]|[\"'\\s;&|)]|$)",
+      "message": "Agent notes under .agent/ are often kept out of git, so a deletion there cannot be undone. Move what is finished to an archive folder instead. If the owner asked for the deletion, they approve this prompt."
+    },
+    {
+      "id": "secrets-and-env",
+      "action": "ask",
+      "pathRegex": "/\\.env(?:$|\\.)|\\.(?:pem|key|p12|pfx|jks|keystore)$|/(?:auth|credentials|service-account)\\.json$|/\\.(?:npmrc|pypirc|netrc)$|/id_(?:rsa|ed25519|ecdsa)$",
+      "message": "Environment files, keys and credentials change only when the owner asked. If they did, they approve this prompt. If a value is missing, ask for it instead of inventing one: an invented value works locally and fails somewhere that matters."
+    },
+    {
+      "id": "env-via-shell",
+      "action": "ask",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": ">>?\\s*[\"']?[^\\s;&|\"']*(?<![\\w$])\\.env\\b|\\btee\\b[^;&|\\n]*(?<![\\w$])\\.env\\b|\\bsed\\s+(?:-\\S+\\s+)*-i[^;&|\\n]*(?<![\\w$])\\.env\\b|\\b(?:cp|mv|ln|Copy-Item|Move-Item|Rename-Item|New-Item|Set-Content|Add-Content|Out-File|Clear-Content)\\b[^;&|\\n]*(?<![\\w$])\\.env\\b|\\b(?:WriteAll(?:Text|Lines|Bytes)|AppendAll(?:Text|Lines)|CreateText|AppendText|writeFile(?:Sync)?|appendFile(?:Sync)?)\\b[^;\\n]*(?<![\\w$])\\.env\\b|(?<![\\w$])\\.env\\b[^;\\n]*\\.(?:write_text|write_bytes)\\b|\\bopen\\(\\s*[^,)]*(?<![\\w$])\\.env\\b[^,)]*,\\s*(?:mode\\s*=\\s*)?\\\\?[\"'][^\"']*[wax+]",
+      "message": "Writing a .env file from a command (a redirect, tee, sed -i, cp, Set-Content, a Python or Node write) is the same change as editing it, and it needs the owner's request."
+    },
+    {
+      "id": "env-read-via-shell",
+      "action": "ask",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\b(?:cat|type|less|more|head|tail|bat|grep|egrep|rg|sed|awk|strings|xxd|od|Get-Content|gc|Select-String|sls)\\b[^;&|\\n]*(?<![\\w$.-])\\.env(?:\\.(?!(?:example|sample|dist|template|testing)\\b)[\\w.-]+)?(?=[\"'\\s;&|)]|$)",
+      "message": "This prints a .env file, and every value in it lands in the transcript. A Read deny rule does not cover the shell. Key names are enough for almost everything: cut -d= -f1 .env. If a value is really needed, ask the owner."
+    },
+    {
+      "id": "credential-in-command",
+      "action": "ask",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "(?:^|[\\s;&|(])(?:export\\s+)?[A-Z][A-Z0-9_]*(?:PASSWORD|PASSWD|TOKEN|SECRET|API_KEY|APIKEY)=(?![\"']?\\$)[\"']?[^\\s\"'$;&|]{3,}|\\$env:[A-Za-z0-9_]*(?:PASSWORD|TOKEN|SECRET|API_KEY)\\s*=\\s*[\"'][^\"'$]{3,}",
+      "message": "A literal credential in a command stays in the transcript and the shell history. Credentials are the owner's to set: let them export it, and refer to the variable."
+    },
+    {
+      "id": "piped-test-gate",
+      "action": "warn",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "^(?![\\s\\S]*\\b(?:pipefail|PIPESTATUS)\\b)[\\s\\S]*?\\b(?:pytest|ruff|mypy|tsc|eslint|jest|vitest|phpunit|pest|phpstan|psalm|go\\s+(?:test|vet)|cargo\\s+(?:test|clippy|check)|(?:npm|pnpm|yarn|bun)\\s+(?:run\\s+)?(?:test|lint|check|typecheck)\\b|artisan\\s+test|composer\\s+(?:test|check)|make\\s+(?:test|check|lint)|dotnet\\s+test|mvn\\s+(?:test|verify)|gradle\\s+(?:test|check))[^|;&\\n]*\\|(?!\\|)[^&;\\n]*&&",
+      "message": "A pipe between a check and the && that depends on it reads the pipe's exit code, not the check's: `pytest | tail && git commit` commits a failing suite. It did, three times. Run the check to a file and test its own status: pytest > gate.log 2>&1; rc=$?; tail -3 gate.log; [ $rc -eq 0 ] && ... (or set -o pipefail first)."
+    },
+    {
+      "id": "heredoc-escapes",
+      "action": "warn",
+      "tools": ["Bash"],
+      "commandRegex": "<<-?\\s*[\"']?\\w+[\"']?[\\s\\S]*\\\\\\\\n",
+      "message": "A heredoc that embeds source with backslash escapes is mangled on the way in on some setups (seen with Git Bash on Windows): \\\\n arrives as a real newline, and the file it writes has unterminated strings. That broke a test module and a library function four times. Write such content with the Write or Edit tool, then grep the result for the escape you meant."
+    },
+    {
+      "id": "scratch-in-tmp",
+      "action": "warn",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "--(?:out(?:put)?(?:-dir)?|work(?:dir|-dir)?|store|cache-dir|dest(?:ination)?)(?:=|\\s+)[\"']?/tmp/",
+      "message": "/tmp is wiped on restarts and upgrades. WSL emptied it mid-session once and took two oracles and every result file with it. Put anything that took minutes to build in a scratch directory under your home instead."
+    },
+    {
+      "id": "pkill-self-match",
+      "action": "warn",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\b(?:pkill|pgrep)\\b[^;&|\\n]*\\s(?:-[a-zA-Z0-9]*f[a-zA-Z0-9]*|--full)\\b",
+      "message": "pkill -f and pgrep -f match the very shell whose command line contains the pattern. A waiter loop built this way never exited because it matched itself, and an inline pkill -f killed its own shell. Wait on a PID, or choose a pattern the waiter's own command line cannot contain."
+    },
+    {
+      "id": "wsl-inline-script",
+      "action": "warn",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\bwsl(?:\\.exe)?\\b(?:(?!\\b(?:ba)?sh\\s)[^\\n])*\\b(?:ba)?sh\\s+(?:-\\w+\\s+)*-\\w*c\\w*\\s+(?:\"[^\"]*?(?:\\$|>|<|\\||`|\\bfor\\b|\\bdo\\b)|'[^']*?(?:\\$|>|<|\\||`|\\bfor\\b|\\bdo\\b))",
+      "message": "A script passed inline through wsl.exe ... bash -c \"...\" crosses two shells: quotes get lost, and the outer one expands $var, $?, loop variables and ${PIPESTATUS} before WSL sees them. A grep this way once truncated a source file to 0 bytes in silence, and a loop ran on empty values and reported success. Put anything with quotes, $, redirects, pipes or loops in a script file and run the file."
+    },
+    {
+      "id": "msys-path-conversion",
+      "action": "warn",
+      "tools": ["Bash"],
+      "commandRegex": "^(?![\\s\\S]*MSYS_NO_PATHCONV=1)[\\s\\S]*?(?:\\b(?:wsl(?:\\.exe)?|adb)\\b[^;&|\\n]*\\s[\"']?/(?:mnt|home|tmp|usr|etc|opt|var|root|srv|sdcard|data|system)(?:/|\\b)|\\.exe[\"']?\\s+(?:[^;&|\\n]*\\s)?/[A-Za-z]{1,2}(?=\\s|$))",
+      "message": "Git Bash rewrites an argument that looks like a POSIX path before a Windows program sees it: /home/me given to wsl.exe becomes C:/Program Files/Git/home/me, and an installer's /S switch became a path, so its window opened on the owner's screen. Prefix the command with MSYS_NO_PATHCONV=1, or pass the path inside the script the program runs."
+    },
+    {
+      "id": "scripted-edit",
+      "action": "warn",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\bsed\\b[^;&|\\n]*\\s(?:-[a-zA-Z]*i[a-zA-Z]*|--in-place)\\b|\\bperl\\b[^;&|\\n]*\\s-[a-zA-Z]*i|\\s-replace\\b[^\\n]*\\|\\s*(?:Set-Content|Out-File)\\b",
+      "message": "An edit made by a script goes past the editor's checks and asserts nothing about what it matched. One such cut ate about 85 lines in a folder with no git to undo it; a .replace() doubled a 946-line file. Use the Edit tool, or make the script fail unless it matched exactly once."
+    },
+    {
+      "id": "powershell-encoding",
+      "action": "warn",
+      "tools": ["PowerShell"],
+      "commandRegex": "(?:\\bOut-File\\b|\\bSet-Content\\b|\\bAdd-Content\\b|(?<![\\d&])>>?)\\s*(?:-\\w+\\s+)*[\"']?[^\\s;|\"']*\\.(?:json|properties|ya?ml|xml|ini|toml|csv|txt|md|gradle|cfg|conf|ps1)\\b",
+      "message": "Windows PowerShell 5.1 writes UTF-16 with > and Out-File, the ANSI code page with Set-Content, and a BOM with -Encoding utf8. A BOM in local.properties gave \"SDK location not found\"; a manifest with one was never read, and every consent in it was lost. Write the file with the Write tool, or with [IO.File]::WriteAllText(path, text), which writes UTF-8 without a BOM."
+    },
+    {
+      "id": "zip-backslashes",
+      "action": "warn",
+      "tools": ["PowerShell"],
+      "commandRegex": "\\bCompress-Archive\\b|\\bZipFile\\]::CreateFromDirectory\\b",
+      "message": "Windows PowerShell 5.1 writes backslashes into zip entry names, and tools that follow the zip format refuse them: every zipped plugin built this way was rejected. Use tar -a -c -f out.zip (bsdtar), 7-Zip, or a script that names entries with forward slashes."
+    },
+    {
+      "id": "synthetic-input",
+      "action": "warn",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\bSendKeys\\b|\\bkeybd_event\\b|\\bSendInput\\b|\\bSetCursorPos\\b|\\bmouse_event\\b|\\bxdotool\\b|\\bnircmd(?:\\.exe)?\\s+(?:sendkey|sendmouse)\\b",
+      "message": "Synthetic keys and clicks go to whatever window is in front, and that may be the owner's. Drive the program through its own interface (a CLI, an API, its automation hooks), or ask the owner to do the step."
+    },
+    {
+      "id": "swallowed-error",
+      "action": "warn",
+      "pathRegex": "^(?!.*/(?:node_modules|vendor|dist|build|\\.venv|venv|storage|\\.quasar|\\.next|target)/).*\\.(?:php|go|sql|js|mjs|cjs|ts|tsx|jsx|vue|svelte|css|scss|sass|less|py|rb|rs|java|kt|kts|cs|swift|dart|sh|ps1|bat|json|neon|xml|ya?ml|toml|ini|html?|svg|tmpl|twig)$",
+      "contentRegex": "\"(?:new_string|content)\":\"(?:[^\"\\\\]|\\\\.)*(?:\\b|(?<=\\\\[nrt]))(?:catch\\s*(?:\\([^)]*\\))?\\s*\\{(?:\\s|\\\\[nrt])*\\}|except(?:\\s+[\\w.]+(?:\\s+as\\s+\\w+)?)?\\s*:(?:\\s|\\\\[nrt])*pass\\b)",
+      "message": "An empty catch turns a failure into silence. A read that failed came back as \"empty\", and the next save wrote one line over 500 translations. Handle the error, or let it propagate; if ignoring it really is right, say why in the block."
+    },
+    {
+      "id": "silenced-install",
+      "action": "warn",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\b(?:pip3?|npm|pnpm|yarn|cargo|dotnet|composer|apt(?:-get)?|choco|winget)(?:\\.exe)?(?:\\s+-\\S+(?:\\s+(?!(?:install|add|restore|ci|require|update)\\b)[^-\\s;&|]\\S*)?)*\\s+(?:install|add|restore|ci|require|update)\\b[^;&\\n]*(?:\\|\\s*Out-Null\\b|>\\s*\\$null\\b|>\\s*/dev/null\\s+2>&1|&>\\s*/dev/null|2>&1\\s*>\\s*/dev/null)",
+      "message": "This throws away the output of an install, so a failure looks like a success. A pip failure swallowed by Out-Null once shipped a package with no Python in it. Keep the output (to a log file if it is long) and check the exit code."
+    },
+    {
+      "id": "gitignore-inline-comment",
+      "action": "warn",
+      "pathRegex": "/\\.gitignore$",
+      "contentRegex": "(?:\"(?:new_string|content)\":\"|\\\\n)(?![#\\\\\"])(?:[^\"\\\\]|\\\\[^n])*? #",
+      "message": ".gitignore has no inline comments: in \"dist/ # build output\" the # and everything after it are part of the pattern, so it matches nothing. Put the comment on its own line. While you are here: an unanchored dir/ also matches src/dir/; anchor it as /dir/ if only the top one is meant. That once kept a source folder out of the first commit."
+    },
+    {
+      "id": "nul-redirect",
+      "action": "warn",
+      "tools": ["Bash"],
+      "commandRegex": "(?:^|[\\s;&|])[12&]?>>?\\s*[Nn][Uu][Ll](?![\\w.])",
+      "message": "In Bash, nul is not the null device: write to /dev/null. A file named nul is a device name on Windows and is hard to delete."
+    },
+    {
+      "id": "formatter-whole-tree",
+      "action": "warn",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\bpint\\b(?![^;&|\\n]*(?:--dirty|--test|\\s[\\w./-]+\\.php\\b))|\\b(?:black|ruff\\s+format|gofmt\\s+-\\w*w|go\\s+fmt|prettier\\b(?=[^;&|\\n]*--write)|eslint\\b(?=[^;&|\\n]*--fix)|php-cs-fixer\\s+fix|rubocop\\s+-a\\w*)[^;&|\\n]*\\s\\.(?:/\\.\\.\\.)?(?=[\"'\\s;&|)]|$)|\\b(?:npm|pnpm|yarn)\\s+(?:run\\s+)?(?:format|lint:fix|fix)\\b",
+      "message": "A formatter or autofixer run on the whole tree rewrites files this change never touched, and the diff stops showing what changed: it added 24 unrelated files once. Run it on the files you changed (pint --dirty, prettier --write <files>)."
+    },
+    {
+      "id": "analyzer-baseline",
+      "action": "warn",
+      "pathRegex": "/(?:phpstan-baseline\\.neon|psalm-baseline\\.xml|\\.rubocop_todo\\.yml|\\.betterer\\.results|eslint-baseline\\.json|detekt-baseline\\.xml|lint-baseline\\.xml)$",
+      "message": "This is an analyser's baseline: the list of findings it has been told to ignore. New code passes without adding to it. Fix the finding, or tell the owner why it cannot be fixed."
+    },
+    {
+      "id": "suppression-added",
+      "action": "warn",
+      "contentRegex": "\"(?:new_string|content)\":\"(?:[^\"\\\\]|\\\\.)*(?:@phpstan-ignore|@psalm-suppress|@ts-ignore|@ts-nocheck|eslint-disable|//\\s*nolint|#\\s*noqa|#\\s*type:\\s*ignore|markTestSkipped|markTestIncomplete|@SuppressWarnings|@Disabled\\b|(?:\\b|(?<=\\\\[nrt]))(?:t\\.Skip(?:Now|f)?\\(|(?:it|test|describe)\\.skip\\(|xit\\())",
+      "message": "This silences a check instead of satisfying it: an ignore comment, a skipped test. A new warning is fixed, not silenced, and an agreed test is not bent to pass. If the check is wrong, say so and leave the decision to the owner."
+    },
+    {
+      "id": "dependency-upgrade",
+      "action": "warn",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\b(?:npm|pnpm)\\s+(?:update|upgrade|up)\\b|\\bnpm\\s+audit\\s+fix\\b|\\byarn\\s+(?:upgrade|up)\\b|\\bcomposer\\s+(?:update|upgrade|u)\\b(?!\\s+[\\w-]+/[\\w-]+)|\\bgo\\s+get\\s+(?:-\\w+\\s+)*-u\\b|\\bpip3?\\s+install\\b[^;&|\\n]*\\s(?:-U|--upgrade)\\b|\\bbundle\\s+update\\b|\\bcargo\\s+update\\b(?!\\s+-p)|\\bncu\\s+-u\\b",
+      "message": "This moves dependencies the change did not ask to move. A minor version once shipped a stylesheet the build rejected, and another changed the HTML the app stores. Upgrade on purpose, one package at a time, with the owner."
+    },
+    {
+      "id": "migration-edit",
+      "action": "warn",
+      "tools": ["Edit"],
+      "pathRegex": "^(?!.*/(?:node_modules|vendor|dist|build|\\.venv|venv|storage|\\.quasar|\\.next|target)/)(?:.*/(?:migrations|migrate)/[^/]+\\.(?:php|py|sql|go|rb|ts|js)$|.*/alembic/versions/[^/]+\\.py$)",
+      "message": "Migrations run forward only. Editing one that has already run changes nothing in the databases that ran it, and they drift from fresh ones. Add a new migration instead, and drop or rename a column only a release after the code stopped using it."
+    },
+    {
+      "id": "rg-misses-hidden",
+      "action": "warn",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\brg\\b(?![^;&|\\n]*\\s(?:--hidden|--no-ignore\\S*|-[a-zA-Z.]*[u.][a-zA-Z.]*)(?=\\s|$))",
+      "message": "rg skips hidden and gitignored paths, which is where agent notes usually live (.agent/, docs kept out of git). Zero matches there does not mean undocumented. Add --hidden, or -uu to include ignored files too."
+    },
+    {
+      "id": "guard-itself",
+      "action": "warn",
+      "pathRegex": "/\\.claude/(?:settings(?:\\.local)?\\.json|agent-guard(?:\\.cases)?\\.json)$",
+      "message": "This file is part of the guard: its rules, its cases, or the settings that load it. Change it only when the owner asked, add a case for every rule you change, and run check.js."
+    }
+  ]
+}

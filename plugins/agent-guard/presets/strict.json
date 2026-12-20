@@ -1,0 +1,61 @@
+{
+  "description": "standard, with its warnings promoted: a trap that only warned now blocks, and a judgement call goes to the owner. On top of that, the agent changes no repository state and no infrastructure: state-changing git, gh and glab are printed for the owner to run, CI and deployment ask, and so do new tools.",
+  "extends": "standard",
+  "actions": {
+    "piped-test-gate": "block",
+    "heredoc-escapes": "block",
+    "scratch-in-tmp": "block",
+    "pkill-self-match": "block",
+    "wsl-inline-script": "block",
+    "msys-path-conversion": "block",
+    "formatter-whole-tree": "block",
+    "powershell-encoding": "block",
+    "zip-backslashes": "block",
+    "synthetic-input": "block",
+    "silenced-install": "block",
+    "gitignore-inline-comment": "block",
+    "nul-redirect": "block",
+    "scripted-edit": "ask",
+    "swallowed-error": "ask",
+    "analyzer-baseline": "ask",
+    "suppression-added": "ask",
+    "dependency-upgrade": "ask",
+    "migration-edit": "ask",
+    "guard-itself": "ask"
+  },
+  "rules": [
+    {
+      "id": "git-state-change",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\bgit(?:\\.exe)?[\"']?\\s+(?:(?:-C|-c)\\s*\\S+\\s+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)\\s+|--(?:no-pager|no-optional-locks|paginate|bare|literal-pathspecs)\\s+|-[pP]\\s+)*(?:(?:add|am|commit|push|pull|checkout|switch|merge|rebase|reset|revert|cherry-pick|clean|restore|rm|mv|init|update-ref|update-index|filter-branch|replace)(?![\\w-])|stash\\b(?!\\s+(?:list|show)\\b)|tag\\b(?!\\s+(?:-l|--list|-n\\d*)\\b|\\s*(?:$|[;&|)\\n]))|config\\b(?!(?:\\s+--(?:global|local|system|worktree|show-origin|show-scope|includes|null|name-only))*\\s+(?:--get(?:-all|-regexp|-urlmatch)?|--list|-l|get|list)\\b|\\s+[A-Za-z][\\w.-]*\\s*(?:$|[;&|)\\n]))|worktree\\s+(?:add|remove|move|prune)\\b|branch\\s+(?:-[dDmMcC]\\b|--(?:delete|move|copy|force)\\b|[\\w./][\\w./-]*(?:\\s|$)))|\\b(?:gh|glab)\\s+(?:pr|mr|release|repo|issue|label|secret|variable)\\s+(?:create|merge|edit|update|delete|upload|close|reopen|ready|comment|note|review|approve|fork|rename|set)\\b|\\b(?:gh\\s+workflow|glab\\s+ci)\\s+(?:run|enable|disable|retry|cancel|delete)\\b|\\b(?:gh|glab)\\s+api\\b[^;&|\\n]*(?:-X\\s*|--method[\\s=]+)[\"']?(?:POST|PUT|PATCH|DELETE|post|put|patch|delete)\\b|\\b(?:gh|glab)\\s+api\\s+graphql\\b[^;&|\\n]*\\bmutation\\b",
+      "message": "State-changing git, gh and glab are printed for the owner, not run: commit, push, branch, stash, tag, config, a PR, a release, an API write. Read-only git (status, diff, log, show, ls-files, grep, branch with no argument, stash list, tag -l, config --get) is fine and is not matched. Print the command in a fenced block and let the owner run it. Do not route it through a script to get past this."
+    },
+    {
+      "id": "ci-and-deploy",
+      "action": "ask",
+      "pathRegex": "/\\.github/|/\\.gitlab-ci\\.ya?ml$|/\\.gitlab/|/Jenkinsfile$|/\\.circleci/|/\\.buildkite/|/(?:azure|bitbucket)-pipelines\\.ya?ml$|/(?:deploy|deployment)/|/docker/|/Dockerfile[^/]*$|/(?:docker-)?compose[^/]*\\.ya?ml$",
+      "message": "CI, deployment and container files change only when the owner asked. A broken pipeline costs a working day, and nothing found along the way is worth that. If they asked, they approve this prompt."
+    },
+    {
+      "id": "install-tools",
+      "action": "ask",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\b(?:apt(?:-get)?|dnf|yum|pacman|zypper|apk|brew|choco|winget|scoop)\\s+(?:-\\S+\\s+)*(?:install|add)\\b|\\bpip3?\\s+install\\b(?![^;&|\\n]*\\s(?:-r|-e)\\s)|\\bpipx\\s+install\\b|\\b(?:npm|pnpm)\\s+(?:i|install|add)\\b[^;&|\\n]*\\s(?:-g|--global)\\b|\\byarn\\s+global\\s+add\\b|\\bgo\\s+install\\b|\\bcargo\\s+install\\b|\\bgem\\s+install\\b|\\bplaywright\\s+install\\b|\\bcomposer\\s+global\\s+require\\b|\\bdotnet\\s+tool\\s+install\\b",
+      "message": "This installs a tool on the machine rather than a dependency in the project. The owner installs tools: say which one and why, and let them approve this prompt or install it themselves."
+    },
+    {
+      "id": "new-dependency",
+      "action": "ask",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\b(?:npm|pnpm)\\s+(?:i|install|add)\\s+(?![^;&|\\n]*\\s(?:-g|--global)\\b)(?:-\\S+\\s+)*[@\\w][\\w./@^~-]*|\\byarn\\s+add\\b|\\bcomposer\\s+require\\b|\\bcargo\\s+add\\b|\\bgo\\s+get\\s+(?!-u\\b)[\\w.-]+\\.[\\w./@-]+|\\b(?:poetry|uv)\\s+add\\b|\\bdotnet\\s+add\\b[^;&|\\n]*\\bpackage\\b|\\bbundle\\s+add\\b",
+      "message": "This adds a dependency to the project. Every one is a licence to check, a supply chain to trust and a version to keep: the owner agrees to each before it goes in. Name the package and why nothing already present will do."
+    },
+    {
+      "id": "unpinned-latest",
+      "action": "warn",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "/releases/latest\\b|@latest\\b",
+      "message": "\"latest\" is whatever was published last, so the same command fetches something different next week: it once fetched a runtime the plugin had not been built for, and the mismatch was silent. Pin a version, and a SHA-256 for anything downloaded."
+    }
+  ]
+}

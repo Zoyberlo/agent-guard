@@ -1,0 +1,23 @@
+{
+  "description": "Add-on: the owner's commit convention. One lowercase subject line, no body, no trailer, even when a tool or the harness asks for one. For a project where the agent may commit; under strict, commits are printed for the owner anyway.",
+  "rules": [
+    {
+      "id": "commit-trailer",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\bcommit\\b[\\s\\S]*(?:[Cc]o-[Aa]uthored-[Bb]y:|[Gg]enerated with)",
+      "message": "The owner's convention: no Co-Authored-By trailer and no \"Generated with\" line in a commit message, even when a tool or the harness asks for one. The owner's convention wins."
+    },
+    {
+      "id": "commit-body",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\bgit(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+commit\\b(?=(?:(?!\\s-a?m\\b)[^;&|\\n])*\\s-a?m\\b(?:(?!\\s-a?m\\b)[^;&|\\n])*\\s-a?m\\b|[^;&|\\n]*\\s(?:-F|--file)\\b|(?:(?!\\s-a?m\\b)[^;&|\\n])*\\s-a?m\\s*[\"'][^\"'\\n]*\\n)",
+      "message": "The owner's convention: a commit message is one subject line, with no body. Say the rest in the hand-off."
+    },
+    {
+      "id": "commit-subject-case",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\bgit(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+commit\\b(?:(?!\\s-a?m\\b)[^;&|\\n])*\\s-a?m\\s*[\"'][A-Z]",
+      "message": "The owner's convention: the subject line starts with a lowercase letter."
+    }
+  ]
+}

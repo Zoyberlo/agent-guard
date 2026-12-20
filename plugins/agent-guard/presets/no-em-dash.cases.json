@@ -1,0 +1,7 @@
+[
+  {"label":"a SQL comment","expect":"no-em-dash","verdict":"block","payload":{"tool_name":"Write","tool_input":{"file_path":"/p/backend/db/migrations/00002_x.sql","content":"-- held {{em-dash}} until later"}}},
+  {"label":"a yaml comment","expect":"no-em-dash","verdict":"block","payload":{"tool_name":"Edit","tool_input":{"file_path":"/p/backend/sqlc.yaml","old_string":"y","new_string":"# rows {{em-dash}} by name"}}},
+  {"label":"an HTML mail","expect":"no-em-dash","verdict":"block","payload":{"tool_name":"Edit","tool_input":{"file_path":"/p/backend/mail/line_email.html","old_string":"y","new_string":"<p>a {{em-dash}} b</p>"}}},
+  {"label":"a doc","expect":null,"payload":{"tool_name":"Edit","tool_input":{"file_path":"/p/.agent/context/decisions.md","old_string":"y","new_string":"why {{em-dash}} because"}}},
+  {"label":"a hyphen","expect":null,"payload":{"tool_name":"Edit","tool_input":{"file_path":"/p/backend/jobs/jobs.go","old_string":"y","new_string":"// held - until later"}}}
+]

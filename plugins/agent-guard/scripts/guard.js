@@ -5,128 +5,100 @@
 // project at .claude/agent-guard.json, so one installed plugin serves every repo. That file may
 // extend the presets shipped beside this script (see rules.js).
 //
-// Protocol: exit 2 blocks the tool call and hands stderr back to the model. Exit 0 allows.
-// Every failure path here deliberately allows — a guard that wedges the session is worse than
+// Protocol: exit 2 blocks the tool call and hands stderr back to the model. Exit 0 with JSON on
+// stdout either opens the owner's permission prompt ("ask") or adds context the model reads
+// ("warn"). The model never sees stderr from a hook that exits 0, so nothing meant for it goes
+// there. Every failure path deliberately allows — a guard that wedges the session is worse than
 // one that misses a case.
 
 const fs = require('fs');
 const path = require('path');
-const { findConfig, resolve } = require('./rules');
-
-function allow() {
-  process.exit(0);
-}
-
-let payload;
-try {
-  payload = JSON.parse(fs.readFileSync(0, 'utf8'));
-} catch {
-  allow();
-}
+const { actionOf, findConfig, matchRules, resolve } = require('./rules');
 
 const projectDir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
-const claudeDir = path.join(projectDir, '.claude');
 
-// AGENT_GUARD_RULES names a file directly, which is how check.js can test a rules set that is not
-// installed anywhere — without it, `check.js --rules` would analyse one file while the engine
-// answered from another, and report every rule dead.
-const found = findConfig(projectDir, process.env.AGENT_GUARD_RULES);
-
-// No rules file means the project has not opted in. Installed plugin, zero behaviour.
-if (!found) allow();
-
-if (found.error) {
-  // Worth saying out loud — a typo here silently disarms every rule — but not worth blocking on.
-  process.stderr.write(`agent-guard: cannot parse ${found.file} — ${found.error}\n`);
-  allow();
+function respond(fields) {
+  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', ...fields } }));
 }
 
-// A preset that cannot be found, or an override aimed at nothing, is reported and skipped; the
-// rest of the set still holds.
-const { rules, problems } = resolve(found.config, { label: path.basename(found.file) });
-for (const problem of problems) process.stderr.write(`agent-guard: ${problem}\n`);
+const text = (rule) => `agent-guard [${rule.id || 'unnamed'}]: ${rule.message}`;
 
-const tool = String(payload.tool_name || '');
-const input = payload.tool_input || {};
-
-// Absolute in either convention: POSIX, drive-lettered, or a UNC share. Checked by hand rather
-// than with path.isAbsolute because this runs on Windows against paths that are often POSIX.
-function isAbsolute(p) {
-  return p.startsWith('/') || p.startsWith('\\') || /^[A-Za-z]:/.test(p);
-}
-
-// A relative path would silently miss a rule written with a leading slash, and a guard that stops
-// matching depending on how the call was phrased is worse than no guard. Resolve, then normalise
-// separators so one pattern covers POSIX, Windows and UNC alike.
-const rawPath = String(input.file_path || '');
-const filePath = rawPath
-  ? (isAbsolute(rawPath) ? rawPath : path.resolve(projectDir, rawPath)).replace(/\\/g, '/')
-  : '';
-const command = String(input.command || '');
-const body = JSON.stringify(input);
-const subject = filePath || command || tool;
-
-function log(verdict, id) {
+// One line per verdict. A command can run to pages and carry newlines, which would split a line
+// of the log into several; the log is for counting verdicts, not for replaying calls.
+function log(verdict, id, subject) {
   try {
-    const line = [new Date().toISOString(), verdict, id, subject].join('\t');
-    fs.appendFileSync(path.join(claudeDir, 'agent-guard.log'), line + '\n');
+    const line = [new Date().toISOString(), verdict, id || 'unnamed', subject.replace(/\s+/g, ' ').slice(0, 300)];
+    fs.appendFileSync(path.join(projectDir, '.claude', 'agent-guard.log'), line.join('\t') + '\n');
   } catch {
     // Logging is best-effort and never affects the verdict.
   }
 }
 
-// A rule matches when every condition it declares matches. A rule that declares none matches
-// nothing — the alternative is an empty rule silently blocking the entire session.
-function matches(rule) {
-  if (!(rule.tools || ['Edit', 'Write']).includes(tool)) return false;
-
-  const tests = [
-    [rule.path, () => filePath.includes(rule.path)],
-    [rule.pathRegex, () => new RegExp(rule.pathRegex).test(filePath)],
-    [rule.command, () => command.includes(rule.command)],
-    [rule.commandRegex, () => new RegExp(rule.commandRegex).test(command)],
-    [rule.content, () => body.includes(rule.content)],
-    [rule.contentRegex, () => new RegExp(rule.contentRegex).test(body)],
-  ];
-
-  let declared = 0;
-  for (const [value, test] of tests) {
-    if (!value) continue;
-    declared++;
-    if (!test()) return false;
-  }
-  return declared > 0;
-}
-
-const bypassed = process.env.AGENT_GUARD_OFF === '1';
-
-for (const rule of rules) {
-  const id = rule.id || 'unnamed';
-
-  let hit;
+function main() {
+  let payload;
   try {
-    hit = matches(rule);
-  } catch (e) {
-    process.stderr.write(`agent-guard: rule "${id}" is malformed — ${e.message}\n`);
-    continue;
-  }
-  if (!hit) continue;
-
-  if (bypassed) {
-    log('BYPASS', id);
-    continue;
+    payload = JSON.parse(fs.readFileSync(0, 'utf8'));
+  } catch {
+    return;
   }
 
-  // "warn" lets a candidate rule collect evidence in the log before it is promoted to blocking.
-  if (rule.action === 'warn') {
-    log('WARN', id);
-    process.stderr.write(`agent-guard [${id}]: ${rule.message}\n`);
-    continue;
+  // AGENT_GUARD_RULES names a file directly, which is how check.js can test a rules set that is
+  // not installed anywhere — without it, `check.js --rules` would analyse one file while the
+  // engine answered from another, and report every rule dead.
+  const found = findConfig(projectDir, process.env.AGENT_GUARD_RULES);
+
+  // No rules file means the project has not opted in. Installed plugin, zero behaviour.
+  if (!found) return;
+
+  if (found.error) {
+    // Blocking every call over a typo would wedge the session. Saying it where the model reads
+    // it means the owner hears of it, rather than every rule being off in silence.
+    respond({
+      additionalContext: `agent-guard: cannot parse ${found.file} (${found.error}). Every rule is off until it is fixed; tell the owner.`,
+    });
+    return;
   }
 
-  log('BLOCK', id);
-  process.stderr.write(`BLOCKED by rule "${id}".\n\n${rule.message}\n`);
-  process.exit(2);
+  // A preset that cannot be found, an override aimed at nothing or a broken regex is reported
+  // and skipped; the rest of the set still holds.
+  const { rules, problems } = resolve(found.config, { label: path.basename(found.file) });
+  const { hits, broken, subject } = matchRules(rules, payload, projectDir);
+  const notes = [...problems, ...broken].map((p) => `agent-guard: ${p}. Tell the owner.`);
+
+  if (process.env.AGENT_GUARD_OFF === '1') {
+    hits.forEach((rule) => log('BYPASS', rule.id, subject));
+    if (notes.length) respond({ additionalContext: notes.join('\n\n') });
+    return;
+  }
+
+  // A block wins wherever it sits in the file: a warning earlier in the list must not let a
+  // call through that a later rule forbids.
+  const block = hits.find((rule) => actionOf(rule) === 'block');
+  if (block) {
+    log('BLOCK', block.id, subject);
+    process.stderr.write([`BLOCKED by rule "${block.id || 'unnamed'}".`, block.message, ...notes].join('\n\n') + '\n');
+    process.exit(2);
+  }
+
+  const asks = hits.filter((rule) => actionOf(rule) === 'ask');
+  const warns = hits.filter((rule) => actionOf(rule) === 'warn');
+  asks.forEach((rule) => log('ASK', rule.id, subject));
+  warns.forEach((rule) => log('WARN', rule.id, subject));
+
+  const context = [...asks.map(text), ...warns.map(text), ...notes].join('\n\n');
+  if (asks.length) {
+    respond({
+      permissionDecision: 'ask',
+      permissionDecisionReason: asks.map(text).join('\n\n'),
+      additionalContext: context,
+    });
+  } else if (context) {
+    respond({ additionalContext: context });
+  }
 }
 
-allow();
+try {
+  main();
+} catch {
+  // An unexpected error allows the call.
+}

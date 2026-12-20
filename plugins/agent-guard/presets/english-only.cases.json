@@ -1,0 +1,11 @@
+[
+  {"label":"a Go comment","expect":"no-cyrillic","verdict":"block","payload":{"tool_name":"Write","tool_input":{"file_path":"/p/backend/plans.go","content":"package main\n// {{cyrillic}}\n"}}},
+  {"label":"a Vue template","expect":"no-cyrillic","verdict":"block","payload":{"tool_name":"Edit","tool_input":{"file_path":"/p/frontend/src/pages/HomePage.vue","old_string":"y","new_string":"<div>{{cyrillic}}</div>"}}},
+  {"label":"agent notes","expect":"no-cyrillic","verdict":"block","payload":{"tool_name":"Edit","tool_input":{"file_path":"/p/.agent/context/overview.md","old_string":"y","new_string":"{{cyrillic}}"}}},
+  {"label":"AGENTS.md","expect":"no-cyrillic","verdict":"block","payload":{"tool_name":"Edit","tool_input":{"file_path":"/p/AGENTS.md","old_string":"y","new_string":"{{cyrillic}}"}}},
+  {"label":"a translation file","expect":null,"payload":{"tool_name":"Edit","tool_input":{"file_path":"/p/frontend/src/i18n/uk/index.ts","old_string":"y","new_string":"hello: '{{cyrillic}}'"}}},
+  {"label":"Hebrew is not Cyrillic","expect":null,"payload":{"tool_name":"Edit","tool_input":{"file_path":"/p/frontend/src/i18n/he/index.ts","old_string":"y","new_string":"{{hebrew}}"}}},
+  {"label":"a research note","expect":null,"payload":{"tool_name":"Write","tool_input":{"file_path":"/p/research/report.md","content":"{{cyrillic}}"}}},
+  {"label":"node_modules","expect":null,"payload":{"tool_name":"Write","tool_input":{"file_path":"/p/frontend/node_modules/foo/bar.js","content":"{{cyrillic}}"}}},
+  {"label":"only in old_string","expect":null,"payload":{"tool_name":"Edit","tool_input":{"file_path":"/p/backend/a.go","old_string":"// {{cyrillic}}","new_string":"// plan"}}}
+]

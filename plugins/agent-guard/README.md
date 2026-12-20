@@ -3,28 +3,45 @@
 Turns a project's written rules into rules that actually hold.
 
 A rule in `AGENTS.md` or `CLAUDE.md` is advisory: it works only while the agent reads it and keeps
-reading it. This plugin registers a `PreToolUse` hook, so the rules it carries are enforced by the
-harness before the tool call happens — whether or not anything was read.
+reading it. This plugin registers two hooks, so the rules it carries are enforced by the harness
+whether or not anything was read:
+
+- **`PreToolUse`** (`scripts/guard.js`) sees every `Edit`, `Write`, `Bash` and `PowerShell` call
+  before it runs. A rule scoped to any other tool is never asked.
+- **`Stop`** (`scripts/stop.js`) runs when a turn ends. It re-checks text rules on the lines the turn
+  added, and runs the project's own gate. See [The Stop hook](#the-stop-hook).
 
 ## How it splits
 
-- **The engine** (`scripts/guard.js`) ships in the plugin and is project-agnostic.
-- **Presets** (`presets/`) ship beside it: ready rule sets, one per level of strictness.
-- **The rules** live in each project at `.claude/agent-guard.json`, which may extend a preset.
+- **The engine** (`scripts/`) ships in the plugin and is project-agnostic.
+- **Presets** (`presets/`) ship beside it: ready rule sets, one per level of strictness, plus add-ons.
+- **The rules** live in each project at `.claude/agent-guard.json`, which may extend presets.
 
 Install once, then every repo declares its own rules. A project without that file is unaffected.
 
-The hook sees `Edit`, `Write`, `Bash` and `PowerShell`. A rule scoped to any other tool is never
-asked.
+## What a rule does
+
+| `action` | the call | what the model sees | use it for |
+|---|---|---|---|
+| `block` (default) | refused | the message, as the reason | what has a safe alternative doing the same job |
+| `ask` | waits for the owner's permission prompt | the message, whichever way the owner answers | judgement calls: secrets, publishing, new dependencies |
+| `warn` | goes through | the message, added to its context | traps where a false positive is plausible |
+
+When several rules fire on one call, a block wins wherever it sits in the file, and carries its own
+message. Otherwise every ask and warning that fired reaches the model together, and one ask is
+enough for the prompt.
+
+Every verdict is one line in `.claude/agent-guard.log`: time, verdict, rule, and the path or
+command, cut to 300 characters.
 
 ## Presets: choosing a level of strictness
 
-A project takes a level whole, then adjusts it:
+A project takes a level whole, adds what fits it, then adjusts:
 
 ```json
 {
-  "extends": "baseline",
-  "actions": { "clean-untracked": "warn" },
+  "extends": ["standard", "laravel"],
+  "actions": { "formatter-whole-tree": "block", "dependency-upgrade": "off" },
   "rules": [
     { "id": "no-prod-config", "pathRegex": "config/prod\\.", "message": "Deployed, not edited." }
   ]
@@ -33,35 +50,105 @@ A project takes a level whole, then adjusts it:
 
 - `extends` names one preset or a list of them. Their rules come first, in the order a reader
   would get by pasting each preset above whatever extends it; the project's own rules follow.
-- `actions` changes what an inherited rule does: `"block"`, `"warn"`, or `"off"` to drop it.
+- `actions` changes what an inherited rule does: `"block"`, `"ask"`, `"warn"`, or `"off"` to drop it.
 - A project rule with the same `id` as an inherited one **replaces** it in place, which is how a
   rule is narrowed rather than turned off.
 
 A preset is a rules file like any other, so it can extend a lower level and use `actions` itself.
 
-| level | what goes in it | state |
+### Levels
+
+Each level contains the one before it.
+
+| level | rules | what goes in it |
 |---|---|---|
-| `baseline` | Only what cannot be undone from inside the session, and has a safe alternative that does the same job. Everything blocks. Safe to turn on without reading it. | shipped |
-| `standard` | `baseline`, plus traps that quietly produce a wrong result: a pipe hiding a failing test's exit code, a heredoc rewriting escapes, `pkill -f` matching its own shell. A rule starts as `warn` where false positives are plausible. | planned |
-| `strict` | `standard` with its warnings promoted to blocks, plus process rules: no commits or pushes by the agent, no edits to CI config or lockfiles. | planned |
+| `baseline` | 6, all block | Only what cannot be undone from inside the session and has a safe alternative. Safe to turn on without reading it. |
+| `standard` | +43: 14 block, 8 ask, 21 warn | Traps that quietly give a wrong result, files only the owner changes, secrets. Every rule comes from something that went wrong in a real project. |
+| `strict` | +5, and 20 promoted | `standard`'s warnings become blocks or asks. The agent changes no repository state and no infrastructure: state-changing git, `gh` and `glab` are printed for the owner to run; CI, deploys, new tools and new dependencies ask. |
 
-What `baseline` holds now:
+`baseline` stops `rm -rf` on `/` or `~`, a plain force push (`--force-with-lease` is fine),
+`git reset --hard` and its relatives, `git clean -f`, hand edits under `.git/`, and deleting Docker
+volumes.
 
-| rule | stops | allows instead |
+`standard` adds, by theme:
+
+| theme | rules |
+|---|---|
+| Irreversible or outward | `curl-pipe-shell`, `database-wipe` (a test database is exempt), `delete-ci-config`, `kill-by-name`, `system-settings`, `publish` (ask) |
+| Secrets | `secret-in-content`, `commit-secrets`, `force-add-ignored`, `credential-in-command` (ask), `secrets-and-env` (ask), `env-via-shell` (ask), `env-read-via-shell` (ask) |
+| The guard itself | `guard-off-switch`, `guard-off-in-settings`, `guard-itself` (warn) |
+| The machine | `persistent-env` (ask), `shell-profile` (ask), `windows-device-name`, `git-on-wsl-share` |
+| A wrong result in silence | `piped-test-gate`, `heredoc-escapes`, `scratch-in-tmp`, `pkill-self-match`, `wsl-inline-script`, `msys-path-conversion`, `powershell-encoding`, `zip-backslashes`, `nul-redirect`, `silenced-install`, `rg-misses-hidden`, `gitignore-inline-comment` (all warn) |
+| Text that breaks later | `invisible-characters`, `ps1-smart-quotes` |
+| Scope creep | `scripted-edit`, `synthetic-input`, `formatter-whole-tree`, `dependency-upgrade`, `migration-edit`, `delete-agent-notes` (ask) |
+| Hiding a problem | `swallowed-error`, `suppression-added`, `analyzer-baseline` (all warn) |
+
+`strict` adds `git-state-change`, `ci-and-deploy` (ask), `install-tools` (ask), `new-dependency`
+(ask) and `unpinned-latest` (warn).
+
+Each rule's `message` says what went wrong once and what to do instead; the preset files are the
+reference.
+
+### Add-ons
+
+Add-ons extend nothing. A project lists them beside a level.
+
+| add-on | rules | for |
 |---|---|---|
-| `rm-root-or-home` | `rm -rf /`, `rm -rf ~`, `Remove-Item -Recurse C:\` and the like | any path below them |
-| `force-push` | `git push --force`, `-f`, `+branch` | `--force-with-lease` |
-| `discard-uncommitted` | `git reset --hard`, `git checkout -- .`, `git restore .` | `git stash push -u`, `git reset --keep` |
-| `clean-untracked` | `git clean -f…` | `git clean -n`, deleting named paths |
-| `git-internals` | Edit or Write under `.git/` | git's own commands |
+| `english-only` | `no-cyrillic` | Code and agent docs in English. Translation folders are left alone. |
+| `no-em-dash` | `no-em-dash` | No U+2014 in code files. |
+| `plain-commits` | `commit-trailer`, `commit-body`, `commit-subject-case` | One lowercase subject line, no body, no trailer. |
+| `study-only` | `study-only-edit`, `study-only-shell` (ask) | A mode: findings, not fixes. Edits outside the notes ask first. |
+| `laravel` | `test-db-pointer`, `test-env-fallback`, `tinker-execute`, `migration-backfill` | The artisan traps that wiped a development database. |
 
-Every preset ships a `<name>.cases.json` beside it, with cases for what each rule must stop and
-for what it must leave alone. A preset rule without cases is not finished. When a project extends
-a preset, `check.js` runs that preset's cases against the project's resolved rules too.
+### Cases
+
+Every preset ships a `<name>.cases.json` beside it, with cases for what each rule must stop and for
+what it must leave alone. A preset rule without cases is not finished. When a project extends a
+preset, `check.js` runs that preset's cases against the project's resolved rules too. There, a
+stricter rule reaching a call first passes: `strict` blocks the `git push --tags` that `standard`
+would only ask about.
+
+Cases can stay ASCII. `{{cyrillic}}`, `{{hebrew}}`, `{{em-dash}}` and `{{U+XXXX}}` stand for the
+characters a rule looks for.
 
 The resolver never fails the call. An unknown preset, a cycle between presets, or an `actions`
-entry aimed at a rule that is not there is reported on stderr and skipped, and every other rule
-still holds. `check.js` reports the same things as `PROBLEM` and exits non-zero.
+entry aimed at a rule that is not there is reported and skipped, and every other rule still holds.
+The model is told, so it can tell the owner; `check.js` reports the same things as `PROBLEM`.
+
+## The Stop hook
+
+The guard sees `Edit` and `Write`. A `sed`, a script or a generator writes past it. So when a turn
+ends:
+
+1. **Text rules again.** Every blocking rule with a `content` or `contentRegex` condition is applied
+   to each line added since `HEAD`, untracked files included, as if that line had been written with
+   `Write`. A hit sends the file, line and rule back to the model, and the turn goes on. Each line is
+   reported once per session. A rule can opt out with `"onStop": false`. A merge in progress is skipped.
+2. **The project's gate.** `stopGate` in `agent-guard.json` is a command run on the uncommitted
+   changes before the turn may end:
+
+   ```json
+   { "extends": "standard", "stopGate": { "command": "npm test --silent", "tries": 3 } }
+   ```
+
+   A plain string works too; `tries` defaults to 3. A failure sends the last 120 lines of output
+   back to the model. After `tries` failures, or a second failure on unchanged code, it gives up,
+   tells the owner, and stays quiet until the code changes. A pass is remembered until the code
+   changes, so an unchanged tree never runs it twice. State is kept in
+   `.claude/agent-guard.state.json`.
+
+With the project on a WSL share (`\\wsl.localhost\<distro>\...`) and Claude Code on Windows, git
+and the gate run inside WSL, where they belong.
+
+Every failure inside the Stop hook allows the stop. `AGENT_GUARD_DEBUG=1` shows what went wrong.
+
+Add both files the plugin writes to `.gitignore`:
+
+```
+.claude/agent-guard.log
+.claude/agent-guard.state.json
+```
 
 ## Checking that the rules are alive
 
@@ -83,6 +170,12 @@ that a different rule intercepts first is `SHADOWED`; a regex rule is
 `unprovable` until a case proves it, because a regex cannot be inverted into a
 probe and guessing would report a live rule as dead.
 
+A rule can also fail by never answering. A pattern with two free-running
+stretches in a row (`git[^;]*\spush[^;]*\s--tags`) tries every split of a long
+line that almost matches, and the hook hangs. One preset rule once took eleven
+minutes on an 85 KB command. Each pattern is timed on long inputs grown from its
+own cases, and one that takes over 400 ms is reported `SLOW`.
+
 Cases are also where a rule proves it stays *off* the paths it should not
 touch, which is usually the harder half:
 
@@ -95,8 +188,8 @@ touch, which is usually the harder half:
 ]
 ```
 
-`expect: null` asserts silence. Exit is non-zero if any rule is dead or any
-case disagrees, so this belongs in CI next to the linters.
+`expect: null` asserts silence. Exit is non-zero if any rule is dead or slow or
+any case disagrees, so this belongs in CI next to the linters.
 
 See [`examples/agent-guard.cases.example.json`](examples/agent-guard.cases.example.json).
 
@@ -118,19 +211,21 @@ See [`examples/agent-guard.cases.example.json`](examples/agent-guard.cases.examp
 |---|---|
 | `id` | Name in the log. Required in practice; defaults to `unnamed`. |
 | `message` | What the agent is told when the rule fires. Say what to do instead, not just "no". |
-| `tools` | Which tools the rule applies to. Defaults to `["Edit", "Write"]`. |
+| `tools` | Which tools the rule applies to: a list, or one tool name. Defaults to `["Edit", "Write"]`. |
 | `path` | Substring of the file path. |
 | `pathRegex` | Regular expression against the file path. |
-| `command` / `commandRegex` | The same, against a Bash command. Needs `"tools": ["Bash"]`. |
-| `content` / `contentRegex` | Matched against the whole tool input, so it sees the text being written. |
-| `action` | `"block"` (default) or `"warn"`. |
+| `command` / `commandRegex` | The same, against a shell command. Needs `"tools": ["Bash"]` or `["Bash", "PowerShell"]`. |
+| `content` / `contentRegex` | Matched against the whole tool input as JSON, so it sees the text being written. A newline in it is `\n`. |
+| `action` | `"block"` (default), `"ask"` or `"warn"`. |
+| `onStop` | `false` keeps a content rule out of the Stop hook's re-check. |
 
 At the top level, beside `rules`:
 
 | Field | Meaning |
 |---|---|
 | `extends` | A preset name, or a list of them. See [Presets](#presets-choosing-a-level-of-strictness). |
-| `actions` | `{ "rule-id": "block" \| "warn" \| "off" }` for rules inherited from a preset. |
+| `actions` | `{ "rule-id": "block" \| "ask" \| "warn" \| "off" }` for rules inherited from a preset. |
+| `stopGate` | A command, or `{ "command", "tries" }`, run when a turn ends. See [The Stop hook](#the-stop-hook). |
 | `description` | Free text. Ignored by the engine. |
 
 Conditions are ANDed — `path` plus `content` fires only when both match, which is how you write a
@@ -142,23 +237,50 @@ covers POSIX, Windows and UNC paths alike.
 
 See `examples/agent-guard.example.json` for every shape in one file.
 
+## Installing where Claude Code runs
+
+A plugin is installed per Claude Code installation. Claude Code on Windows (the CLI or the desktop
+app) and Claude Code inside WSL are two installations, and each needs it.
+
+A project can ask for the plugin itself, in `.claude/settings.json`:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "zoyberlo-plugins": { "source": { "source": "github", "repo": "Zoyberlo/agent-guard" } }
+  },
+  "enabledPlugins": { "agent-guard@zoyberlo-plugins": true }
+}
+```
+
+That names the plugin for everyone who clones the repository. Each installation still installs it
+once, after trusting the folder:
+
+```bash
+claude plugin install agent-guard@zoyberlo-plugins --scope project
+```
+
+Hooks are read when a session starts, so the guard goes live in the next session.
+
 ## Promoting a rule instead of guessing
 
-Start a candidate as `"action": "warn"`. It prints its message and records a `WARN` line in
-`.claude/agent-guard.log`, but lets the call through. After a week the log says whether it fires on
-real work or only gets in the way — then promote it to blocking, or delete it. The point is to
-decide on evidence rather than on impression.
+Start a candidate as `"action": "warn"`. The model sees its message and the log records a `WARN`
+line, but the call goes through. After a week the log says whether it fires on real work or only
+gets in the way — then promote it to `ask` or `block`, or delete it. The point is to decide on
+evidence rather than on impression.
 
 ## Escape hatch
 
 `AGENT_GUARD_OFF=1` turns every rule into a pass and records a `BYPASS` line. For the genuine
 exception, not for a rule that is merely inconvenient — if it is inconvenient, fix the rule.
+`standard` blocks the agent from setting it.
 
 ## Failure behaviour
 
 Every failure path allows the call: unparseable input, a missing or malformed rules file, a broken
 regex in one rule. A guard that wedges a session is worse than one that misses a case. A malformed
-rules file complains on stderr so it cannot disarm everything in silence.
+rules file or a broken rule is reported to the model, with a request to tell the owner, so it
+cannot disarm everything in silence.
 
 ## Tests
 
@@ -166,12 +288,13 @@ rules file complains on stderr so it cannot disarm everything in silence.
 node scripts/selftest.js
 ```
 
-36 cases covering both path conventions, tool scoping, the warn action, the escape hatch, every
-fail-open path, and how presets resolve: order, replacement, `actions`, diamonds and cycles. Run it
-after touching the engine.
+53 cases covering both path conventions, tool scoping, the three actions and which one wins, the
+log, the escape hatch, every fail-open path, how presets resolve (order, replacement, `actions`,
+diamonds and cycles), the Stop hook's text re-check and gate, and `check.js` catching a slow
+pattern. Run it after touching the engine.
 
 A preset is checked with its own cases:
 
 ```bash
-node scripts/check.js --rules presets/baseline.json --cases presets/baseline.cases.json
+node scripts/check.js --rules presets/standard.json --cases presets/standard.cases.json
 ```

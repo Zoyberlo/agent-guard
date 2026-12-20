@@ -1,0 +1,18 @@
+{
+  "description": "Add-on, a mode: the owner asked for findings, not fixes. Every edit outside the notes asks first, and so does every shell command that writes code (sed -i, formatters with --fix or --write, generators, patches). Notes go to .agent/, docs/ and AGENTS.md or CLAUDE.md freely. Drop it from extends when the owner lifts it.",
+  "rules": [
+    {
+      "id": "study-only-edit",
+      "action": "ask",
+      "pathRegex": "^(?!.*/(?:\\.agent|docs|notes)/)(?!.*/(?:AGENTS|CLAUDE)\\.md$)",
+      "message": "Study only: the owner asked for findings, not fixes. Approve this only if they asked for this change in the conversation; otherwise write the finding down (.agent/context/deferred-work.md or similar) instead."
+    },
+    {
+      "id": "study-only-shell",
+      "action": "ask",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\bsed\\b[^;&|\\n]*\\s(?:-[a-zA-Z]*i|--in-place)\\b|\\bperl\\b[^;&|\\n]*\\s-[a-zA-Z]*i|\\beslint\\b[^;&|\\n]*--fix\\b|\\bprettier\\b[^;&|\\n]*--write\\b|\\bblack\\s+(?!--(?:check|diff))[\\w./]|\\bruff\\s+(?:format\\b|check\\b[^;&|\\n]*--fix\\b)|\\bgofmt\\s+-\\w*w|\\b(?:go|cargo)\\s+fmt\\b|\\bphp-cs-fixer\\s+fix\\b|\\brector\\s+process\\b(?![^;&|\\n]*--dry-run)|\\brubocop\\s+-a|\\bpint\\b(?![^;&|\\n]*--test)|\\bartisan\\s+(?:make:|[\\w-]+:publish\\b)|\\b(?:npm|pnpm|yarn)\\s+(?:run\\s+)?(?:format|lint:fix|fix)\\b|\\bgit\\s+apply\\b|\\bpatch\\s+-p",
+      "message": "Study only, through the shell: this command writes code (sed -i, a formatter with --fix or --write, a generator, a patch). Approve it only if the owner asked for this change; otherwise write the finding down instead."
+    }
+  ]
+}

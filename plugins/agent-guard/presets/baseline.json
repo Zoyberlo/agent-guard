@@ -29,6 +29,12 @@
       "id": "git-internals",
       "path": "/.git/",
       "message": "Files under .git/ are git's own database, and a hand edit there can corrupt the repository with no undo. Change it through git instead: git config, git update-ref, or core.hooksPath for hooks."
+    },
+    {
+      "id": "docker-volumes",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\bdocker(?:-compose|\\s+compose)(?:\\s+-[\\w-]+(?:[=\\s]+(?!down\\b)[^-\\s;&|]\\S*)?)*\\s+down\\b[^;&|\\n]*\\s(?:-v|--volumes)(?![\\w-])|\\bdocker\\s+volume\\s+(?:rm|prune)\\b|\\bdocker\\s+system\\s+prune\\b[^;&|\\n]*--volumes\\b",
+      "message": "This deletes Docker volumes, and the databases and buckets that live in them, with no copy kept. `docker compose down` without -v stops the same containers and keeps the data."
     }
   ]
 }

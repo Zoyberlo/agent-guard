@@ -1,0 +1,11 @@
+[
+  {"label":"a trailer","expect":"commit-trailer","verdict":"block","payload":{"tool_name":"Bash","tool_input":{"command":"git commit -m \"fix plans\" -m \"Co-Authored-By: Claude <noreply@anthropic.com>\""}}},
+  {"label":"generated with","expect":"commit-trailer","verdict":"block","payload":{"tool_name":"Bash","tool_input":{"command":"git commit -F - <<'EOF'\nfix plans\n\nGenerated with Claude Code\nEOF"}}},
+  {"label":"two -m","expect":"commit-body","verdict":"block","payload":{"tool_name":"Bash","tool_input":{"command":"git commit -m \"fix plans\" -m \"longer story\""}}},
+  {"label":"-F file","expect":"commit-body","verdict":"block","payload":{"tool_name":"Bash","tool_input":{"command":"git commit -F msg.txt"}}},
+  {"label":"a capital","expect":"commit-subject-case","verdict":"block","payload":{"tool_name":"Bash","tool_input":{"command":"git commit -am \"Fix plans\""}}},
+  {"label":"a capital through -C","expect":"commit-subject-case","verdict":"block","payload":{"tool_name":"Bash","tool_input":{"command":"git -C app commit -m \"Fix plans\""}}},
+  {"label":"a later -m is the body rule's, not this one","expect":null,"payload":{"tool_name":"Bash","tool_input":{"command":"git log --grep \"Fix\" -m"}}},
+  {"label":"one lowercase line","expect":null,"payload":{"tool_name":"Bash","tool_input":{"command":"git commit -m \"fix plan limits\""}}},
+  {"label":"git log mentions commit","expect":null,"payload":{"tool_name":"Bash","tool_input":{"command":"git log --format=\"%s\" -3"}}}
+]

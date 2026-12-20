@@ -4,8 +4,9 @@
 harness enforces.**
 
 A `PreToolUse` hook reads the rules the project declares in
-`.claude/agent-guard.json` and blocks or warns on tool calls that break
-them. The engine ships with the plugin; the rules live in each repository,
+`.claude/agent-guard.json` and blocks, asks the owner, or warns on tool
+calls that break them. A `Stop` hook checks what the turn changed before
+it may end. The engine ships with the plugin; the rules live in each repository,
 so one install serves every project and a repository without that file is
 unaffected.
 
@@ -79,26 +80,42 @@ Hooks are read when a session starts, so the guard goes live in the
 ```
 
 Rules match on `path`, `pathRegex`, `command`, `commandRegex`, `content` or
-`contentRegex`. `action` is `block` (exit 2, the message goes back to the
-model) or `warn` (exit 0, the message is recorded). New rules are worth
-starting at `warn` and letting `.claude/agent-guard.log` decide whether
-they earn a block.
+`contentRegex`. `action` is `block` (the call is refused and the message
+goes back to the model), `ask` (the owner gets a permission prompt) or
+`warn` (the call goes through and the message reaches the model). New
+rules are worth starting at `warn` and letting `.claude/agent-guard.log`
+decide whether they earn a block.
 
 The full field reference is in
 [plugins/agent-guard/README.md](./plugins/agent-guard/README.md).
 
 ## Levels of strictness
 
-The plugin ships presets, ready rule sets for one level of strictness each.
-A project extends one, then adjusts it: `actions` turns an inherited rule
-to `warn` or `off`, and a rule of its own with the same `id` replaces the
-inherited one.
+The plugin ships presets, ready rule sets for one level of strictness each,
+and add-ons a project lists beside its level:
 
-| level | holds | state |
+```json
+{ "extends": ["standard", "english-only"], "actions": { "dependency-upgrade": "off" } }
+```
+
+`actions` sets an inherited rule to `block`, `ask`, `warn` or `off`, and a
+rule of the project's own with the same `id` replaces the inherited one.
+
+| level | rules | holds |
 | --- | --- | --- |
-| `baseline` | only what cannot be undone and has a safe alternative: `rm -rf ~`, a plain force push, `git reset --hard`, `git clean -f`, hand edits under `.git/`. Everything blocks. | shipped |
-| `standard` | `baseline`, plus traps that quietly give a wrong result | planned |
-| `strict` | `standard` with warnings promoted to blocks, plus process rules | planned |
+| `baseline` | 6 | only what cannot be undone and has a safe alternative: `rm -rf ~`, a plain force push, `git reset --hard`, `git clean -f`, hand edits under `.git/`, deleting Docker volumes. Everything blocks. |
+| `standard` | 49 | `baseline`, plus traps that quietly give a wrong result, secrets, files only the owner changes |
+| `strict` | 54 | `standard` with its warnings promoted; the agent changes no repository state and no infrastructure |
+
+| add-on | for |
+| --- | --- |
+| `english-only` | no Cyrillic in code or agent docs |
+| `no-em-dash` | no em dash in code |
+| `plain-commits` | one lowercase subject line, no body, no trailer |
+| `study-only` | findings, not fixes: edits outside the notes ask first |
+| `laravel` | the artisan traps, such as tests wiping the development database |
+
+Every rule was collected from something that went wrong in a real project.
 
 Each preset ships with cases for what every rule must stop and what it must
 leave alone, and a project that extends a preset inherits those cases in
@@ -119,8 +136,9 @@ node plugins/agent-guard/scripts/check.js --cases .claude/agent-guard.cases.json
 The first proves the engine — matching, precedence, and what a malformed
 rule does to the rules beside it. The second fires each of *your* rules
 through the real engine and reports it as `live`, `DEAD`, `SHADOWED` or
-`unprovable`, and runs whatever cases you have written, including cases
-that assert silence.
+`unprovable`, times every pattern on long inputs and reports one that can
+hang the hook as `SLOW`, and runs whatever cases you have written,
+including cases that assert silence.
 
 It earns its keep. On its first run against a real rule set, a
 client-CI rule that read correctly failed its own cases: the separator
@@ -149,12 +167,13 @@ that only says "not allowed" gets worked around.
 .claude-plugin/marketplace.json    the marketplace manifest
 plugins/agent-guard/
   .claude-plugin/plugin.json       the plugin manifest
-  hooks/hooks.json                 registers the PreToolUse hook
+  hooks/hooks.json                 registers the PreToolUse and Stop hooks
   scripts/guard.js                 the engine, project-agnostic
-  scripts/rules.js                 resolves presets; shared by guard and check
+  scripts/stop.js                  the Stop hook: text re-check and the project's gate
+  scripts/rules.js                 resolves presets and matches rules; shared by all three
   scripts/selftest.js              the engine's own tests
   scripts/check.js                 checks a project's rules are live
-  presets/                         levels of strictness, each with its cases
+  presets/                         levels of strictness and add-ons, each with its cases
   examples/                        a starting rules file, and cases for it
 ```
 

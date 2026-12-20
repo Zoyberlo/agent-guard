@@ -1,0 +1,11 @@
+[
+  {"label":"phpunit at the dev database","expect":"test-db-pointer","verdict":"block","payload":{"tool_name":"Edit","tool_input":{"file_path":"/p/backend/phpunit.xml","old_string":"y","new_string":"<env name=\"DB_DATABASE\" value=\"app\"/>"}}},
+  {"label":".env.testing at the dev database","expect":"test-db-pointer","verdict":"block","payload":{"tool_name":"Write","tool_input":{"file_path":"/p/backend/.env.testing","content":"DB_CONNECTION=pgsql\nDB_DATABASE=app\n"}}},
+  {"label":"phpunit at a test database","expect":null,"payload":{"tool_name":"Edit","tool_input":{"file_path":"/p/backend/phpunit.xml","old_string":"y","new_string":"<env name=\"DB_DATABASE\" value=\"app_testing\"/>"}}},
+  {"label":"phpunit in memory","expect":null,"payload":{"tool_name":"Edit","tool_input":{"file_path":"/p/backend/phpunit.xml","old_string":"y","new_string":"<env name=\"DB_DATABASE\" value=\":memory:\"/>"}}},
+  {"label":"--env=testing","expect":"test-env-fallback","verdict":"warn","payload":{"tool_name":"Bash","tool_input":{"command":"php artisan test --env=testing"}}},
+  {"label":"tinker --execute","expect":"tinker-execute","verdict":"warn","payload":{"tool_name":"Bash","tool_input":{"command":"php artisan tinker --execute='User::count()'"}}},
+  {"label":"a backfill","expect":"migration-backfill","verdict":"warn","payload":{"tool_name":"Write","tool_input":{"file_path":"/p/backend/database/migrations/2026_01_01_fill.php","content":"DB::table('reports')->update(['x' => 1]);"}}},
+  {"label":"schema only","expect":null,"payload":{"tool_name":"Write","tool_input":{"file_path":"/p/backend/database/migrations/2026_01_01_add.php","content":"Schema::table('reports', fn ($t) => $t->string('x'));"}}},
+  {"label":"artisan test","expect":null,"payload":{"tool_name":"Bash","tool_input":{"command":"php artisan test"}}}
+]

@@ -18,7 +18,7 @@
 const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { PRESETS_DIR, findConfig, resolve } = require('./rules');
+const { PRESETS_DIR, actionOf, findConfig, resolve, toolsOf } = require('./rules');
 
 const GUARD = path.join(__dirname, 'guard.js');
 const COMMAND_TOOLS = ['Bash', 'PowerShell'];
@@ -70,27 +70,32 @@ function fire(payload) {
     env: {
       ...process.env,
       CLAUDE_PROJECT_DIR: projectDir,
-      AGENT_GUARD_QUIET: '1',
+      AGENT_GUARD_OFF: '',
       // The engine must answer from the same file this is analysing.
       ...(rulesFile ? { AGENT_GUARD_RULES: rulesFile } : {}),
     },
   });
-  const out = (result.stderr || '') + (result.stdout || '');
-  const block = out.match(/BLOCKED by rule "([^"]+)"/);
-  const warn = out.match(/agent-guard \[([^\]]+)\]/);
-  return {
-    id: block ? block[1] : warn ? warn[1] : null,
-    verdict: block ? 'block' : warn ? 'warn' : 'none',
-    code: result.status,
-  };
+  const code = result.status;
+  const block = (result.stderr || '').match(/BLOCKED by rule "([^"]+)"/);
+  if (code === 2 && block) return { id: block[1], verdict: 'block', code };
+
+  let out = {};
+  try {
+    out = JSON.parse(result.stdout || '{}').hookSpecificOutput || {};
+  } catch {
+    // No JSON: the engine allowed the call without a word.
+  }
+  const firstId = (s) => (/agent-guard \[([^\]]+)\]/.exec(s || '') || [])[1] || null;
+  if (out.permissionDecision === 'ask') return { id: firstId(out.permissionDecisionReason), verdict: 'ask', code };
+  const warned = firstId(out.additionalContext);
+  return { id: warned, verdict: warned ? 'warn' : 'none', code };
 }
 
 // A probe that a rule should match, derived from the rule's own conditions. A path rule is asked
 // with its own substring; a regex rule cannot be inverted, so it is reported as unprovable rather
 // than guessed at — a wrong guess would report a live rule as dead.
 function probe(rule) {
-  const tools = rule.tools || ['Edit', 'Write'];
-  const tool = tools[0];
+  const tool = toolsOf(rule)[0];
   if (COMMAND_TOOLS.includes(tool)) {
     if (rule.command) return { tool_name: tool, tool_input: { command: rule.command } };
     return null;
@@ -143,28 +148,52 @@ let failed = dead + problems.length;
 // not touch. Format: [{ "label": …, "payload": {…}, "expect": "rule-id"|null, "verdict": "block" }]
 // `verdictFor` lets a caller say what a case should now produce when the rules file has changed a
 // rule's action since the case was written.
-function runCases(cases, source, verdictFor = (c) => c.verdict) {
+const SEVERITY = { none: 0, warn: 1, ask: 2, block: 3 };
+
+// `inherited` marks a preset's cases run against the set that extends it. There, a stricter rule
+// reaching the call first is the design, not a failure: strict prints every push for the owner,
+// so the publish rule that would have asked never gets the chance. The call is still guarded, at
+// least as hard as the case expected, so it passes; but it proves nothing about the rule it named.
+function runCases(cases, source, verdictFor = (c) => c.verdict, inherited = false) {
   console.log(`\n${cases.length} case(s) from ${source}`);
   for (const c of cases) {
     const got = fire(c.payload);
     const wantId = c.expect ?? null;
     const wantVerdict = verdictFor(c) ?? (wantId ? null : 'none');
-    const ok = got.id === wantId && (!wantVerdict || got.verdict === wantVerdict);
+    let ok = got.id === wantId && (!wantVerdict || got.verdict === wantVerdict);
+    let note = '';
+    if (!ok && inherited && wantId && SEVERITY[got.verdict] > SEVERITY[wantVerdict || 'block']) {
+      ok = true;
+      note = `  (stricter than ${wantId})`;
+    }
     failed += ok ? 0 : 1;
     // A rule a case fires is proven, whatever the probe could not derive.
-    if (ok && got.id) {
+    if (ok && got.id && got.id === wantId) {
       live.add(got.id);
       unprovable.delete(got.id);
     }
     const detail = `${got.id || 'nothing'} (${got.verdict}, exit ${got.code})`;
     const wanted = ok ? '' : `  wanted ${wantId || 'nothing'}${wantVerdict ? ` (${wantVerdict})` : ''}`;
-    console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${(c.label || '').padEnd(28)} ${detail}${wanted}`);
+    console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${(c.label || '').padEnd(28)} ${detail}${wanted}${note}`);
   }
+}
+
+// Cases can stay ASCII: a marker stands for a character a rule looks for, so a rule against
+// Cyrillic or the em dash can be tested from a file that contains neither.
+const MARKERS = {
+  '{{cyrillic}}': '\u043f\u043b\u0430\u043d',
+  '{{em-dash}}': '\u2014',
+  '{{hebrew}}': '\u05e9\u05dc\u05d5\u05dd',
+};
+function unmark(raw) {
+  return raw.replace(/\{\{(?:[a-z-]+|U\+[0-9A-Fa-f]{4,6})\}\}/g, (m) =>
+    MARKERS[m] || (m.startsWith('{{U+') ? String.fromCodePoint(parseInt(m.slice(4, -2), 16)) : m)
+  );
 }
 
 function readCases(file) {
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
+    return JSON.parse(unmark(fs.readFileSync(file, 'utf8')));
   } catch (e) {
     console.log(`\n  FAIL cannot read cases from ${file} — ${e.message}`);
     failed++;
@@ -185,20 +214,96 @@ for (const name of presets) {
   const owned = (c) => rules.findIndex((r, i) => r.id === c.expect && from[i] === name);
   const relevant = cases.filter((c) => c.expect && owned(c) >= 0);
   if (relevant.length) {
-    runCases(relevant, `preset ${name}`, (c) => (rules[owned(c)].action === 'warn' ? 'warn' : 'block'));
+    runCases(relevant, `preset ${name}`, (c) => actionOf(rules[owned(c)]), true);
   }
+}
+
+const allCases = [];
+for (const name of presets) {
+  const file = path.join(PRESETS_DIR, `${name}.cases.json`);
+  if (fs.existsSync(file)) allCases.push(...(readCases(file) || []));
 }
 
 if (casesFile) {
   const cases = readCases(casesFile);
-  if (cases) runCases(cases, casesFile);
+  if (cases) {
+    runCases(cases, casesFile);
+    allCases.push(...cases);
+  }
 }
 
-console.log(`\n${live.size} live, ${unprovable.size} unprovable, ${dead} dead, ${problems.length} problem(s)`);
+// A rule can also fail by never answering. A pattern with nested or overlapping repeats (the
+// shape `git[^;]*\spush[^;]*\s…`) backtracks without end on a long line that almost matches, and
+// the hook hangs until Claude Code gives up on it. This happened: one such rule took eleven
+// minutes on an 85 KB command. Each pattern is timed on long inputs grown from its own cases:
+// the case repeated, and the case without its last word repeated, which is the near miss that
+// makes a backtracking pattern try every split. A linear pattern takes a few ms here, and one that
+// is quadratic in the number of places it can start (fine on any real command) under 100 ms; a
+// runaway one does not finish at all, so the line sits well clear of both.
+const vm = require('vm');
+const SLOW_MS = 400;
+const STRESS_LEN = 20000;
+const sandbox = vm.createContext({ re: null, s: '' });
+const timedTest = new vm.Script('re.test(s)');
+
+function millis(source, input) {
+  sandbox.re = new RegExp(source);
+  sandbox.s = input;
+  const start = process.hrtime.bigint();
+  try {
+    timedTest.runInContext(sandbox, { timeout: SLOW_MS * 4 });
+  } catch {
+    return Infinity;
+  }
+  return Number(process.hrtime.bigint() - start) / 1e6;
+}
+
+const grow = (s) => (s ? s.repeat(Math.ceil(STRESS_LEN / s.length)).slice(0, STRESS_LEN) : '');
+function stressInputs(seeds) {
+  const out = new Set(['"git push origin ', 'a ', '-x ', '\\n', 'x\\ny ', '| ', '&& '].map(grow));
+  for (const seed of seeds) {
+    out.add(grow(seed));
+    out.add(grow(`${seed.replace(/\S+\s*$/, '')} `));
+    out.add(grow(`"${seed.slice(0, Math.ceil(seed.length / 2))}`));
+  }
+  return [...out].filter(Boolean);
+}
+
+const FIELDS = { pathRegex: 'path', commandRegex: 'command', contentRegex: 'content' };
+let slow = 0;
+rules.forEach((rule, i) => {
+  const mine = allCases.filter((c) => c.expect === rule.id).map((c) => c.payload?.tool_input || {});
+  for (const [key, kind] of Object.entries(FIELDS)) {
+    if (!rule[key]) continue;
+    try {
+      new RegExp(rule[key]);
+    } catch {
+      continue; // already reported by the engine as a malformed rule
+    }
+    const seeds = mine.map((input) =>
+      kind === 'path' ? String(input.file_path || '') : kind === 'command' ? String(input.command || '') : JSON.stringify(input)
+    );
+    let worst = 0;
+    for (const input of stressInputs(seeds)) {
+      worst = Math.max(worst, millis(rule[key], input));
+      if (worst > SLOW_MS) break; // one runaway input is the finding; the rest would only wait
+    }
+    if (worst > SLOW_MS) {
+      const tag = from[i] !== own ? `  [${from[i]}]` : '';
+      const took = worst === Infinity ? `over ${SLOW_MS * 4} ms` : `${Math.round(worst)} ms`;
+      console.log(`  SLOW       ${rule.id} — ${key} took ${took} on a ${STRESS_LEN / 1000} KB input; it can hang the hook${tag}`);
+      slow++;
+    }
+  }
+});
+failed += slow;
+
+console.log(`\n${live.size} live, ${unprovable.size} unprovable, ${dead} dead, ${slow} slow, ${problems.length} problem(s)`);
 if (unprovable.size) {
   console.log(`unproven: ${[...unprovable].join(', ')} — a regex rule needs a case`);
 }
 if (failed) {
-  console.error('\nA dead rule is worse than a missing one: it looks like coverage.');
+  if (failed > slow) console.error('\nA dead rule is worse than a missing one: it looks like coverage.');
+  if (slow) console.error('\nA slow rule stalls every call it is asked about; rewrite its repeats so they cannot overlap.');
   process.exit(1);
 }

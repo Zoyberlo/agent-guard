@@ -1,0 +1,14 @@
+[
+  {"label":"edit code","expect":"study-only-edit","verdict":"ask","payload":{"tool_name":"Edit","tool_input":{"file_path":"/p/backend/app/Models/Invite.php","old_string":"y","new_string":"x"}}},
+  {"label":"write a test","expect":"study-only-edit","verdict":"ask","payload":{"tool_name":"Write","tool_input":{"file_path":"/p/frontend/tests/a.spec.ts","content":"x"}}},
+  {"label":"agent notes","expect":null,"payload":{"tool_name":"Edit","tool_input":{"file_path":"/p/.agent/context/deferred-work.md","old_string":"y","new_string":"x"}}},
+  {"label":"docs","expect":null,"payload":{"tool_name":"Write","tool_input":{"file_path":"/p/docs/findings/auth.md","content":"x"}}},
+  {"label":"CLAUDE.md","expect":null,"payload":{"tool_name":"Edit","tool_input":{"file_path":"/p/CLAUDE.md","old_string":"y","new_string":"x"}}},
+  {"label":"sed -i","expect":"study-only-shell","verdict":"ask","payload":{"tool_name":"Bash","tool_input":{"command":"sed -i 's/a/b/' app/Http/Kernel.php"}}},
+  {"label":"eslint --fix","expect":"study-only-shell","verdict":"ask","payload":{"tool_name":"Bash","tool_input":{"command":"npx eslint --fix src/"}}},
+  {"label":"artisan make","expect":"study-only-shell","verdict":"ask","payload":{"tool_name":"Bash","tool_input":{"command":"php artisan make:model Plan"}}},
+  {"label":"pint","expect":"study-only-shell","verdict":"ask","payload":{"tool_name":"Bash","tool_input":{"command":"./vendor/bin/pint app/"}}},
+  {"label":"pint --test","expect":null,"payload":{"tool_name":"Bash","tool_input":{"command":"./vendor/bin/pint --test"}}},
+  {"label":"sed -n","expect":null,"payload":{"tool_name":"Bash","tool_input":{"command":"sed -n '30,40p' frontend/src/router/index.js"}}},
+  {"label":"running tests","expect":null,"payload":{"tool_name":"Bash","tool_input":{"command":"cd backend && php artisan test"}}}
+]

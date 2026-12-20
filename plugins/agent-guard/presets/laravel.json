@@ -1,0 +1,32 @@
+{
+  "description": "Add-on for Laravel projects: the traps of artisan that bit real projects. Warnings, except where noted.",
+  "rules": [
+    {
+      "id": "test-db-pointer",
+      "pathRegex": "/phpunit\\.xml(?:\\.dist)?$|/\\.env\\.testing$",
+      "contentRegex": "\"(?:new_string|content)\":\"(?:[^\"\\\\]|\\\\.)*DB_DATABASE(?:\\\\\"\\s+value=\\\\\"|=)(?![^\"\\\\\\s]*test)(?!:memory:)[\\w.:-]+",
+      "message": "This points the test suite at a database whose name does not say test. RefreshDatabase migrates whatever DB_DATABASE names, and php artisan test once wiped the development database this way. The test database's name says test; keep it so."
+    },
+    {
+      "id": "test-env-fallback",
+      "action": "warn",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\bartisan\\b[^;&|\\n]*\\s--env[=\\s][\"']?testing\\b",
+      "message": "--env=testing reads .env.testing, and when there is none it falls back to .env and the development database without a word. That wiped a dev database once. Check that .env.testing exists, or name the test database in the command: DB_DATABASE=app_test php artisan ..."
+    },
+    {
+      "id": "tinker-execute",
+      "action": "warn",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\bartisan\\s+tinker\\b",
+      "message": "tinker --execute swallows multi-line PHP badly, and a bare tinker waits for a terminal the tool does not have, so the call hangs. Write the code to a script file in the project, run it with php, and delete it after."
+    },
+    {
+      "id": "migration-backfill",
+      "action": "warn",
+      "pathRegex": "/database/migrations/",
+      "contentRegex": "DB::table|->update\\(|->chunk|::query\\(\\)|::where\\(",
+      "message": "This migration writes to existing rows: a backfill of data already in the database, which is not done unless asked. A schema-only migration does not trip this. If you are adding a column and separately filling it, split the two and ask about the second."
+    }
+  ]
+}

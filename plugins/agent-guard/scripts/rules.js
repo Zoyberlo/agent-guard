@@ -1,14 +1,19 @@
 'use strict';
 
-// Turns a rules file into the flat list of rules guard.js enforces. Shared by guard.js and
-// check.js, so the checker analyses exactly the set the engine answers from: a second copy of
-// this resolution would drift, and check.js would then report on rules the engine does not run.
+// Turns a rules file into the flat list of rules guard.js enforces, and decides which of them a
+// tool call trips. Shared by guard.js, stop.js and check.js, so the checker analyses exactly the
+// set the engine answers from: a second copy would drift, and check.js would then report on rules
+// the engine does not run. Three projects once carried their own copies of the engine; within
+// three months no two of them were the same.
 
 const fs = require('fs');
 const path = require('path');
 
 const PRESETS_DIR = path.join(__dirname, '..', 'presets');
-const ACTIONS = ['block', 'warn', 'off'];
+// block: exit 2, the message goes back to the model. ask: the owner's permission prompt opens,
+// with the message as its reason. warn: the call goes through and the message reaches the model.
+const ACTIONS = ['block', 'ask', 'warn'];
+const OVERRIDES = [...ACTIONS, 'off'];
 // A preset is named, never located: a name cannot climb out of the presets directory.
 const PRESET_NAME = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -121,8 +126,8 @@ function resolve(config, { label = 'rules', load = loadPreset } = {}) {
       return;
     }
     for (const [id, action] of Object.entries(cfg.actions)) {
-      if (!ACTIONS.includes(action)) {
-        problems.push(`${from}: actions["${id}"] is ${JSON.stringify(action)}; use ${ACTIONS.join(', ')}`);
+      if (!OVERRIDES.includes(action)) {
+        problems.push(`${from}: actions["${id}"] is ${JSON.stringify(action)}; use ${OVERRIDES.join(', ')}`);
         continue;
       }
       const i = at.get(id);
@@ -141,4 +146,72 @@ function resolve(config, { label = 'rules', load = loadPreset } = {}) {
   return { rules: kept.map((e) => e.rule), from: kept.map((e) => e.from), presets, problems };
 }
 
-module.exports = { PRESETS_DIR, findConfig, listPresets, loadPreset, resolve };
+const actionOf = (rule) => (ACTIONS.includes(rule.action) ? rule.action : 'block');
+
+// One tool may be written as a string. Left as a string it would still "work", as a substring
+// test: "EditWrite".includes("Write") is true, and a typo would match tools nobody named.
+const toolsOf = (rule) => (rule.tools === undefined ? ['Edit', 'Write'] : [].concat(rule.tools));
+
+// Absolute in any convention: POSIX, drive-lettered, or a UNC share. Checked by hand rather than
+// with path.isAbsolute because this runs on Windows against paths that are often POSIX.
+function isAbsolute(p) {
+  return p.startsWith('/') || p.startsWith('\\') || /^[A-Za-z]:/.test(p);
+}
+
+// The Stop hook asks about every added line, so a pattern is compiled once, not once per line.
+// No flags, so test() keeps no state between calls.
+const compiled = new Map();
+function regex(source) {
+  if (!compiled.has(source)) compiled.set(source, new RegExp(source));
+  return compiled.get(source);
+}
+
+// Every rule a tool call trips, in rule order. A rule matches when every condition it declares
+// matches; a rule that declares none matches nothing, since the alternative is an empty rule
+// silently blocking the whole session. A rule that throws (a broken regex, a `tools` that is not
+// a list) is skipped and named in `broken`, and never takes the rules beside it down with it.
+function matchRules(rules, payload, projectDir) {
+  const tool = String(payload.tool_name || '');
+  const input = payload.tool_input || {};
+  // A relative path would silently miss a rule written with a leading slash, and a guard that
+  // stops matching depending on how the call was phrased is worse than no guard. Resolve, then
+  // normalise separators so one pattern covers POSIX, Windows and UNC alike.
+  const rawPath = String(input.file_path || '');
+  const filePath = rawPath
+    ? (isAbsolute(rawPath) ? rawPath : path.resolve(projectDir, rawPath)).replace(/\\/g, '/')
+    : '';
+  const command = String(input.command || '');
+  const body = JSON.stringify(input);
+
+  const hits = [];
+  const broken = [];
+  for (const rule of rules) {
+    try {
+      if (!toolsOf(rule).includes(tool)) continue;
+      const tests = [
+        [rule.path, () => filePath.includes(rule.path)],
+        [rule.pathRegex, () => regex(rule.pathRegex).test(filePath)],
+        [rule.command, () => command.includes(rule.command)],
+        [rule.commandRegex, () => regex(rule.commandRegex).test(command)],
+        [rule.content, () => body.includes(rule.content)],
+        [rule.contentRegex, () => regex(rule.contentRegex).test(body)],
+      ].filter(([value]) => value);
+      if (tests.length && tests.every(([, test]) => test())) hits.push(rule);
+    } catch (e) {
+      broken.push(`rule "${rule.id || 'unnamed'}" is malformed (${e.message}) and is skipped`);
+    }
+  }
+  return { hits, broken, subject: filePath || command || tool };
+}
+
+module.exports = {
+  ACTIONS,
+  PRESETS_DIR,
+  actionOf,
+  findConfig,
+  listPresets,
+  loadPreset,
+  matchRules,
+  resolve,
+  toolsOf,
+};

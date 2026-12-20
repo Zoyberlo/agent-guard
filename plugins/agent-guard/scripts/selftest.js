@@ -22,8 +22,8 @@ const RULES = {
       message: 'blades are not edited',
     },
     {
-      id: 'printable-blocks',
-      path: 'NotesPrintableBlocksBuilder',
+      id: 'invoice-blocks',
+      path: 'InvoiceBlocksBuilder',
       message: 'reuse build()',
     },
     {
@@ -67,7 +67,14 @@ function run(payload, { config = RULES, env = {} } = {}) {
   const log = path.join(dir, '.claude', 'agent-guard.log');
   const logged = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
   fs.rmSync(dir, { recursive: true, force: true });
-  return { code: res.status, stderr: res.stderr || '', log: logged };
+  let out = {};
+  try {
+    out = JSON.parse(res.stdout || '{}').hookSpecificOutput || {};
+  } catch {
+    out = { unparseable: res.stdout };
+  }
+  // `context` is what the model reads when the call goes through; stderr reaches it only on exit 2.
+  return { code: res.status, stderr: res.stderr || '', out, context: out.additionalContext || '', log: logged };
 }
 
 const edit = (file, extra = {}) => ({
@@ -81,30 +88,30 @@ const check = (name, fn) => cases.push({ name, fn });
 // --- the three rules ported from the hardcoded script, both path shapes ------------------------
 
 check('rule1 blade, POSIX path', () =>
-  run(edit('/home/z/proj/backend/resources/views/documents/fs/cover.blade.php')).code === 2);
+  run(edit('/home/z/proj/backend/resources/views/documents/report/cover.blade.php')).code === 2);
 
 check('rule1 blade, UNC path with backslashes', () =>
   run(edit(BS + BS + 'wsl.localhost' + BS + 'Ubuntu-24.04' + BS + 'proj' + BS + 'backend' +
            BS + 'resources' + BS + 'views' + BS + 'pdf' + BS + 'a.blade.php')).code === 2);
 
-check('rule2 NotesPrintableBlocksBuilder', () =>
-  run(edit('/p/backend/app/Services/ReportFS/Notes/NotesPrintableBlocksBuilder.php')).code === 2);
+check('rule2 a class name anywhere in the path', () =>
+  run(edit('/p/backend/app/Services/Reports/Invoices/InvoiceBlocksBuilder.php')).code === 2);
 
 check('rule3 model + disable_delete', () =>
-  run(edit('/p/backend/app/Models/ReportFS/Depreciation.php',
+  run(edit('/p/backend/app/Models/Reports/Depreciation.php',
            { new_string: 'disable_delete => true' })).code === 2);
 
 // --- the negatives that matter: the guard must not become a nuisance ---------------------------
 
 check('rule3 model, unrelated edit passes', () =>
-  run(edit('/p/backend/app/Models/ReportFS/Depreciation.php')).code === 0);
+  run(edit('/p/backend/app/Models/Reports/Depreciation.php')).code === 0);
 
 check('importer mentioning disable_delete passes', () =>
   run(edit('/p/backend/app/Imports/FsReport/RevReportImport.php',
            { new_string: 'disable_delete' })).code === 0);
 
 check('ordinary service file passes', () =>
-  run(edit('/p/backend/app/Services/ReportFS/LoanService.php')).code === 0);
+  run(edit('/p/backend/app/Services/Reports/LoanService.php')).code === 0);
 
 check('frontend component passes', () =>
   run(edit('/p/frontend/src/pages/ReportPage/Notes/NotesPage.vue')).code === 0);
@@ -115,11 +122,11 @@ check('rule1 blade, relative path', () =>
   run(edit('backend/resources/views/welcome.blade.php')).code === 2);
 
 check('rule3 model + flag, relative path', () =>
-  run(edit('backend/app/Models/ReportFS/Depreciation.php',
+  run(edit('backend/app/Models/Reports/Depreciation.php',
            { new_string: 'disable_delete' })).code === 2);
 
 check('relative path outside any rule still passes', () =>
-  run(edit('backend/app/Services/ReportFS/LoanService.php')).code === 0);
+  run(edit('backend/app/Services/Reports/LoanService.php')).code === 0);
 
 // --- tool scoping ------------------------------------------------------------------------------
 
@@ -134,9 +141,51 @@ check('path rule does not fire on Bash', () =>
 
 // --- warn action -------------------------------------------------------------------------------
 
-check('warn rule allows but records', () => {
+check('warn rule allows, records, and reaches the model', () => {
   const r = run(edit('/p/frontend/src/utils/FsFormulas/index.js'));
-  return r.code === 0 && r.log.includes('WARN') && r.stderr.includes('fix locally');
+  return r.code === 0 && r.log.includes('WARN') && r.context.includes('fix locally') && !r.out.permissionDecision;
+});
+
+// --- ask, and how several hits combine --------------------------------------------------------
+
+const MIXED = {
+  rules: [
+    { id: 'early-warn', action: 'warn', path: '/src/', message: 'a warning' },
+    { id: 'secrets', action: 'ask', path: '/src/.env', message: 'owner decides' },
+    { id: 'late-block', path: '/src/locked/', message: 'never' },
+  ],
+};
+
+check('ask opens the permission prompt, with its reason', () => {
+  const r = run(edit('/p/src/.env'), { config: MIXED });
+  return r.code === 0 && r.out.permissionDecision === 'ask' &&
+    r.out.permissionDecisionReason.includes('[secrets]') && r.log.includes('ASK\tsecrets');
+});
+
+check('a warning travels with the ask it came with', () => {
+  const r = run(edit('/p/src/.env'), { config: MIXED });
+  return r.context.includes('[early-warn]') && r.context.includes('[secrets]');
+});
+
+check('a block later in the file wins over an earlier warning', () => {
+  const r = run(edit('/p/src/locked/a.js'), { config: MIXED });
+  return r.code === 2 && r.stderr.includes('late-block') && !r.log.includes('WARN');
+});
+
+check('the log keeps one line per verdict, however long the command', () => {
+  const config = { rules: [{ id: 'multi', tools: ['Bash'], command: 'deploy', action: 'warn', message: 'm' }] };
+  const r = run({ tool_name: 'Bash', tool_input: { command: 'echo a\n\n  deploy\n' + 'x'.repeat(1000) } }, { config });
+  const lines = r.log.trim().split('\n');
+  return lines.length === 1 && lines[0].split('\t').length === 4 && lines[0].length < 400;
+});
+
+check('one tool written as a string means that tool, not a substring', () => {
+  const one = { rules: [{ id: 'one', tools: 'Bash', command: 'deploy', message: 'm' }] };
+  const glued = { rules: [{ id: 'glued', tools: 'BashPowerShell', command: 'deploy', message: 'm' }] };
+  const bash = { tool_name: 'Bash', tool_input: { command: 'deploy' } };
+  const ps = { tool_name: 'PowerShell', tool_input: { command: 'deploy' } };
+  return run(bash, { config: one }).code === 2 && run(ps, { config: one }).code === 0 &&
+    run(bash, { config: glued }).code === 0 && run(ps, { config: glued }).code === 0;
 });
 
 // --- fail-open behaviour: a broken guard must never wedge a session -----------------------------
@@ -149,9 +198,9 @@ check('empty tool_input allows', () =>
 check('no rules file at all allows', () =>
   run(edit('/p/backend/resources/views/x.blade.php'), { config: null }).code === 0);
 
-check('malformed rules file allows and complains', () => {
+check('malformed rules file allows, and says so where the model reads it', () => {
   const r = run(edit('/p/backend/resources/views/x.blade.php'), { config: '{ broken' });
-  return r.code === 0 && r.stderr.includes('cannot parse');
+  return r.code === 0 && r.context.includes('cannot parse') && r.context.includes('tell the owner');
 });
 
 check('rule with no conditions matches nothing', () => {
@@ -192,7 +241,12 @@ check('actions "off" turns a preset rule off', () =>
 
 check('actions "warn" downgrades a preset rule', () => {
   const r = run(forcePush, { config: { extends: 'baseline', actions: { 'force-push': 'warn' } } });
-  return r.code === 0 && r.log.includes('WARN\tforce-push') && r.stderr.includes('[force-push]');
+  return r.code === 0 && r.log.includes('WARN\tforce-push') && r.context.includes('[force-push]');
+});
+
+check('actions "ask" hands a preset rule to the owner', () => {
+  const r = run(forcePush, { config: { extends: 'baseline', actions: { 'force-push': 'ask' } } });
+  return r.code === 0 && r.out.permissionDecision === 'ask';
 });
 
 check('an unknown preset complains, own rules still hold', () => {
@@ -202,7 +256,7 @@ check('an unknown preset complains, own rules still hold', () => {
 
 check('a preset name cannot be a path', () => {
   const r = run(forcePush, { config: { extends: '../../presets/baseline' } });
-  return r.code === 0 && r.stderr.includes('not a preset name');
+  return r.code === 0 && r.context.includes('not a preset name');
 });
 
 // --- resolution, unit by unit: presets supplied in memory ----------------------------------------
@@ -273,6 +327,149 @@ check('an action aimed at no rule is reported', () => {
 check('an action that is not block, warn or off is reported', () => {
   const r = resolve({ rules: [rule('a')], actions: { a: 'loud' } });
   return r.rules[0].action === undefined && r.problems.length === 1;
+});
+
+// --- the Stop hook: a real repository, written past the editor ----------------------------------
+
+const STOP = path.join(__dirname, 'stop.js');
+const NO_TODO = { rules: [{ id: 'no-todo', pathRegex: '\\.js$', contentRegex: 'TODO', message: 'no TODO in code' }] };
+
+function repo(config) {
+  const dir = makeProject(config);
+  const git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir, encoding: 'utf8' });
+  git('init', '-q');
+  fs.writeFileSync(path.join(dir, 'a.js'), 'one\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'init');
+  return { dir, git, write: (f, s) => fs.writeFileSync(path.join(dir, f), s) };
+}
+
+function stop(dir, payload = {}) {
+  const res = spawnSync(process.execPath, [STOP], {
+    input: JSON.stringify({ session_id: `selftest-${process.pid}-${Math.random()}`, ...payload }),
+    encoding: 'utf8',
+    env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+  });
+  return { code: res.status, stderr: res.stderr || '', stdout: res.stdout || '' };
+}
+
+const hasGit = spawnSync('git', ['--version']).status === 0;
+const gitCheck = (name, fn) => check(name, () => (hasGit ? fn() : (console.log(`  skip ${name}: no git`), true)));
+
+gitCheck('stop: a line written past the editor is caught, with its place', () => {
+  const r = repo(NO_TODO);
+  r.write('a.js', 'one\n// TODO later\n');
+  const out = stop(r.dir);
+  fs.rmSync(r.dir, { recursive: true, force: true });
+  return out.code === 2 && out.stderr.includes('a.js:2 [no-todo]') && out.stderr.includes('no TODO in code');
+});
+
+gitCheck('stop: an untracked file is read whole', () => {
+  const r = repo(NO_TODO);
+  r.write('b.js', 'x\ny\n// TODO\n');
+  const out = stop(r.dir);
+  fs.rmSync(r.dir, { recursive: true, force: true });
+  return out.code === 2 && out.stderr.includes('b.js:3');
+});
+
+gitCheck('stop: a line is reported once per session', () => {
+  const r = repo(NO_TODO);
+  r.write('a.js', '// TODO\n');
+  const session_id = `once-${process.pid}`;
+  const first = stop(r.dir, { session_id });
+  const second = stop(r.dir, { session_id });
+  fs.rmSync(r.dir, { recursive: true, force: true });
+  return first.code === 2 && second.code === 0;
+});
+
+gitCheck('stop: committed lines, other paths and warn rules stay quiet', () => {
+  const config = { rules: [...NO_TODO.rules, { id: 'soft', action: 'warn', contentRegex: 'FIXME', message: 'm' }] };
+  const r = repo(config);
+  r.write('a.js', '// TODO\n');
+  r.git('commit', '-qam', 'x');
+  r.write('notes.md', 'TODO in prose\n');
+  r.write('c.js', '// FIXME\n');
+  const out = stop(r.dir);
+  fs.rmSync(r.dir, { recursive: true, force: true });
+  return out.code === 0;
+});
+
+gitCheck('stop: a turn already sent back is not sent back for text again', () => {
+  const r = repo(NO_TODO);
+  r.write('a.js', '// TODO\n');
+  const out = stop(r.dir, { stop_hook_active: true });
+  fs.rmSync(r.dir, { recursive: true, force: true });
+  return out.code === 0;
+});
+
+gitCheck('stop: no repository, no verdict', () => {
+  const dir = makeProject(NO_TODO);
+  fs.writeFileSync(path.join(dir, 'a.js'), '// TODO\n');
+  const out = stop(dir);
+  fs.rmSync(dir, { recursive: true, force: true });
+  return out.code === 0;
+});
+
+const counted = (file, exit) =>
+  `node -e "require('fs').appendFileSync('${file.replace(/\\/g, '/')}', 'x'); process.exit(${exit})"`;
+
+gitCheck('stop gate: a failure goes back to the model, then gives up on unchanged code', () => {
+  const runs = path.join(os.tmpdir(), `agent-guard-runs-${process.pid}-fail`);
+  const r = repo({ rules: [], stopGate: { command: counted(runs, 1), tries: 3 } });
+  r.write('a.js', 'two\n');
+  const first = stop(r.dir);
+  const again = stop(r.dir, { stop_hook_active: true });
+  const later = stop(r.dir);
+  const count = fs.readFileSync(runs, 'utf8').length;
+  fs.rmSync(r.dir, { recursive: true, force: true });
+  fs.rmSync(runs, { force: true });
+  return first.code === 2 && first.stderr.includes('try 1 of 3') &&
+    again.code === 0 && again.stdout.includes('systemMessage') && later.code === 0 && count === 1;
+});
+
+gitCheck('stop gate: a pass is remembered until the code changes', () => {
+  const runs = path.join(os.tmpdir(), `agent-guard-runs-${process.pid}-pass`);
+  const r = repo({ rules: [], stopGate: counted(runs, 0) });
+  r.write('a.js', 'two\n');
+  const a = stop(r.dir);
+  const b = stop(r.dir);
+  r.write('a.js', 'three\n');
+  const c = stop(r.dir);
+  const count = fs.readFileSync(runs, 'utf8').length;
+  fs.rmSync(r.dir, { recursive: true, force: true });
+  fs.rmSync(runs, { force: true });
+  return a.code === 0 && b.code === 0 && c.code === 0 && count === 2;
+});
+
+gitCheck('stop gate: a clean tree runs nothing', () => {
+  const runs = path.join(os.tmpdir(), `agent-guard-runs-${process.pid}-clean`);
+  const r = repo({ rules: [], stopGate: counted(runs, 1) });
+  const out = stop(r.dir);
+  fs.rmSync(r.dir, { recursive: true, force: true });
+  return out.code === 0 && !fs.existsSync(runs);
+});
+
+// --- check.js: a rule that never answers is caught before it ships -----------------------------
+
+const CHECK = path.join(__dirname, 'check.js');
+function checkRules(config) {
+  const dir = makeProject(config);
+  const r = spawnSync(process.execPath, [CHECK, '--project', dir], { encoding: 'utf8', timeout: 60000 });
+  fs.rmSync(dir, { recursive: true, force: true });
+  return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
+}
+
+check('check: a pattern that backtracks without end is reported slow', () => {
+  // Two free-running stretches in a row: on a long near miss every split of the line is tried.
+  const r = checkRules({ rules: [{ id: 'runaway', tools: ['Bash'], commandRegex: '\\bgit\\b[^;&|\\n]*\\spush\\b[^;&|\\n]*\\s--tags\\b', message: 'x' }] });
+  return r.code === 1 && /SLOW\s+runaway/.test(r.out);
+});
+
+check('check: the same rule written with one stretch is not', () => {
+  const r = checkRules({
+    rules: [{ id: 'linear', tools: ['Bash'], command: 'git push', commandRegex: '\\bgit\\s+push\\b[^;&|\\n]*\\s--tags\\b', message: 'x' }],
+  });
+  return !/SLOW/.test(r.out);
 });
 
 let passed = 0;
