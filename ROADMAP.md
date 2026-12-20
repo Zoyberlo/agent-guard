@@ -31,6 +31,22 @@ Where agent-guard is going, and why. Written 2026-12-20, at version 0.3.0.
 | `disableAllHooks` in a project's settings | takes effect mid-session; `standard` only warns | block it, and `claude plugin disable` or `uninstall` of agent-guard |
 | settings reloads | an edit made by a script slips past the Edit rule | a `ConfigChange` hook that refuses a reload turning the guard off, if its input allows it |
 
+### What block and ask mean in each permission mode
+
+Checked against the docs on 2026-12-20:
+
+| mode | block | ask |
+|---|---|---|
+| default, acceptEdits | blocks | prompts |
+| auto | blocks | prompts the user; it does not go to the classifier |
+| dontAsk | blocks | denied, since nobody is asked |
+| bypassPermissions | not stated; deny rules hold in every mode, so it very likely blocks | **not documented** |
+
+So before 0.4 ships: run both on a live session in bypassPermissions. If an ask is waved through
+there, the guard reads `permission_mode` from the hook input (if it is there) and turns an ask into
+a block in that mode, so a rule about secrets or publishing still holds for people who skip prompts.
+Whatever the result, the README says it.
+
 ### Rules
 
 Each comes from a published incident or from the research of 2026-12-20, and none of them is
@@ -47,6 +63,7 @@ covered today.
 | GitHub CLI that cannot be undone | `gh repo delete` blocks; `gh release delete` and `gh pr merge` ask | standard |
 | tests switched off | `pytest.mark.skip`, `xfail`, `.only`, `fdescribe`, deleting a test file | standard, warn |
 | secrets sent out | `curl -d @.env`, uploads of key and credential files | standard, block |
+| more secret formats | `secret-in-content` knows 7 formats; add the prefixed ones from gitleaks' default config (MIT, notice kept): `sk-ant-`, `sk-proj-`, `AIza`, `rk_live_`, `npm_`, `pypi-`, `gho_`/`ghs_`/`ghu_`/`ghr_`, `SG.`, Slack webhooks, Telegram bot tokens. Prefixes only: entropy scoring is for scanners, not for a guard that must not cry wolf. | standard, block |
 | deletes inside inline code | `python -c` with `rmtree`, `node -e` with `rmSync` on home or root | standard, warn |
 
 ### Rolling a level out
@@ -71,6 +88,26 @@ covered today.
   like a guard with nothing to say.
 - **A JSON schema for `agent-guard.json`**, so an editor flags a mistyped field before the guard
   quietly ignores it.
+- **`init` and `migrate`.** `init` writes a first `agent-guard.json` for a project from a level and
+  the add-ons it asks about. `migrate` reads a project's existing rules and cases, says which rules
+  a preset already holds, writes the `extends` version, keeps what is the project's own, and lists
+  what it could not map. Built for the procedure below.
+
+## Bringing a project onto the plugin
+
+The rules in the presets came from projects that each carry their own copy of `guard.js`, and those
+copies have drifted apart. Once agent-guard has what a project needs, that project moves onto the
+plugin, one project at a time:
+
+1. Install the plugin for the project.
+2. Sort its rules. One a preset already holds goes, in favour of `extends`. One the project
+   narrowed or reworded stays under the same id, which replaces the preset's in place. One that
+   only makes sense there stays in `rules`.
+3. Remove the project's own hook wiring and its copy of `guard.js`. Left in place, both run, and
+   every call is checked twice by two engines that disagree.
+4. Keep its cases beside the config and run `check.js`: every old case passes, against the new
+   set, before the old engine goes.
+5. Optionally a week in observe mode, if the move changed what blocks.
 
 ## 1.0: a format people can rely on
 
