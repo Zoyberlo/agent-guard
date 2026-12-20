@@ -24,6 +24,13 @@ it. "Nothing to do" is said when that is the case.
   `mcp-server-config` (ask), `mcp-server-add` (ask), `sql-drops-data`, `infra-teardown` (ask;
   `strict` blocks it), `skip-git-hooks`, `gh-repo-delete`, `gh-cannot-undo` (ask),
   `secrets-sent-out`, `test-file-deleted` (warn), `inline-code-delete` (warn).
+- **A skill's shell commands are checked.** The guard also runs on `PreSkillShellCommand`, so a
+  command a skill runs as it loads meets the `Bash` and `PowerShell` rules. Claude Code cannot ask
+  there, so an ask refuses it too.
+- **A settings reload that turns the guard off is refused.** A new `ConfigChange` hook,
+  `scripts/config.js`, judges a settings file changed on disk mid-session by
+  `guard-off-in-settings`. Tested live: without it, `disableAllHooks` written by the shell turned
+  the guard off for the rest of the session.
 - The Stop hook logs each line it reports, as `STOP` (or `OBSERVE`).
 - `tools/gen-presets.js` writes the presets from readable sources, and CI fails when they differ.
 - `THIRD-PARTY-NOTICES.md`, for the secret formats taken from gitleaks.

@@ -172,8 +172,9 @@ that only says "not allowed" gets worked around.
 .claude-plugin/marketplace.json    the marketplace manifest
 plugins/agent-guard/
   .claude-plugin/plugin.json       the plugin manifest
-  hooks/hooks.json                 registers the PreToolUse and Stop hooks
-  scripts/guard.js                 the engine, project-agnostic
+  hooks/hooks.json                 registers the PreToolUse, PreSkillShellCommand, ConfigChange and Stop hooks
+  scripts/guard.js                 the engine, project-agnostic; also checks a skill's shell commands
+  scripts/config.js                refuses a settings reload that turns the guard off
   scripts/stop.js                  the Stop hook: text re-check and the project's gate
   scripts/rules.js                 resolves presets and matches rules; shared by all three
   scripts/selftest.js              the engine's own tests

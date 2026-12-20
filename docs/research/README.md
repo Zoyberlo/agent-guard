@@ -15,5 +15,7 @@ they came out.
 | [2026-12-20-os-split-note.md](2026-12-20-os-split-note.md) | A design note on separate rule sets for Windows, WSL and Linux, written from this repository at `e93ef86`. Found the `wsl.exe … -e git` and `/mnt/c` gaps. |
 | [2026-12-20-verification.md](2026-12-20-verification.md) | What was checked, how, and the result: gaps probed through the presets, Claude Code claims against the docs, repository facts, timings. |
 | [probe.js](probe.js) | Re-runs the gap probes against the presets as they stand: `node docs/research/probe.js`. |
+| [2026-12-20-live-session.md](2026-12-20-live-session.md) | What a running Claude Code showed: block and ask in each permission mode, the input of `PreSkillShellCommand` and `ConfigChange`, and the guard holding there. |
+| [live-probe.sh](live-probe.sh) | Re-runs those sessions headless on haiku, for a few cents: `bash docs/research/live-probe.sh`. |
 
 A new round of research goes in as `YYYY-MM-DD-…` files beside these, with its own verification.

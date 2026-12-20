@@ -9,8 +9,8 @@ each step. Where the documentation is silent, the guide says so.
 ## 1. Before you start
 
 - **Claude Code**, the CLI or the desktop app.
-- **Node.js**, any current version, on the `PATH` of the terminal you start Claude Code from. The
-  guard is a Node script. Check with `node --version`; if it is missing, install it from
+- **Node.js** 20 or newer, on the `PATH` of the terminal you start Claude Code from. The guard is a
+  Node script. An old Node cannot even read it, and then nothing is checked and nothing says so. Check with `node --version`; if it is missing, install it from
   [nodejs.org](https://nodejs.org). Claude Code's
   [plugin troubleshooting page](https://code.claude.com/docs/en/plugins/troubleshooting) gives the
   same fix when a plugin needs Node.
@@ -90,7 +90,7 @@ the rule's id, and the path or command it was about.
 
 | verdict | means |
 | --- | --- |
-| `BLOCK` | the call was refused, and the model was told why |
+| `BLOCK` | the call was refused, and the model was told why; with `reload of` and a settings file, a settings change was kept from taking effect, and nobody was told |
 | `ASK` | the owner was asked; the log does not say what they answered |
 | `WARN` | the call went through, and the model was told the rule |
 | `OBSERVE` | observe mode: it would have blocked or asked, and only warned |
@@ -134,7 +134,11 @@ guard off or into observe mode.
   app included); the debug log shows each hook and its exit code.
 - **Is the rules file valid JSON?** A file the guard cannot read turns every rule off, and the
   model is told to tell you.
-- **Is `node` found?** Run `node --version` in the terminal you start Claude Code from.
+- **Is `node` found, and new enough?** Run `node --version` in the terminal you start Claude Code
+  from; it must say 20 or more.
+- **A settings change you made does nothing?** If the log has `BLOCK` `guard-off-in-settings`
+  `reload of …`, the guard refused to load it mid-session because it turns the guard off. It takes
+  effect in the next session; to keep the guard, undo it.
 
 Every failure inside the guard lets the call through rather than blocking the session; that is
 deliberate.

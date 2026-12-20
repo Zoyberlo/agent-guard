@@ -372,6 +372,50 @@ check('an action that is not block, warn or off is reported', () => {
   return r.rules[0].action === undefined && r.problems.length === 1;
 });
 
+// --- skills' shell commands, and settings reloads ----------------------------------------------
+
+check('a shell command a skill injects meets the Bash rules', () =>
+  run({ hook_event_name: 'PreSkillShellCommand', tool_name: 'Bash', tool_input: { command: 'git push' }, command_name: 'deploy', command_source: 'projectSettings' }).code === 2);
+
+const CONFIG = path.join(__dirname, 'config.js');
+function reload(config, settings, { source = 'local_settings', env = {} } = {}) {
+  const dir = makeProject(config);
+  const file = path.join(dir, '.claude', 'settings.local.json');
+  fs.writeFileSync(file, settings);
+  const res = spawnSync(process.execPath, [CONFIG], {
+    input: JSON.stringify({ hook_event_name: 'ConfigChange', source, file_path: file }),
+    encoding: 'utf8',
+    env: { ...process.env, CLAUDE_PROJECT_DIR: dir, ...env },
+  });
+  const logFile = path.join(dir, '.claude', 'agent-guard.log');
+  const log = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '';
+  fs.rmSync(dir, { recursive: true, force: true });
+  return { code: res.status, stderr: res.stderr || '', log };
+}
+const OFF = '{ "disableAllHooks": true }';
+
+check('reload: hooks switched off in a file is refused, and logged', () => {
+  const r = reload({ extends: 'standard' }, OFF);
+  return r.code === 2 && r.stderr.includes('guard-off-in-settings') && /\tBLOCK\tguard-off-in-settings\treload of /.test(r.log);
+});
+
+check('reload: the plugin set to false is refused', () =>
+  reload({ extends: 'standard' }, '{ "enabledPlugins": { "agent-guard@zoyberlo-plugins": false } }').code === 2);
+
+check('reload: an ordinary change, or a token in env, goes through', () =>
+  reload({ extends: 'standard' }, '{ "permissions": { "allow": ["Bash(npm test)"] } }').code === 0 &&
+  reload({ extends: 'standard' }, '{ "env": { "GH_TOKEN": "ghp_abcdefghijklmnopqrstuvwxyz0123456789" } }').code === 0);
+
+check('reload: observe mode logs it and lets it through', () => {
+  const r = reload({ extends: 'standard', mode: 'observe' }, OFF);
+  return r.code === 0 && r.log.includes('\tOBSERVE\tguard-off-in-settings\t');
+});
+
+check('reload: the rule turned off, baseline only, or policy settings: no verdict', () =>
+  reload({ extends: 'standard', actions: { 'guard-off-in-settings': 'off' } }, OFF).code === 0 &&
+  reload({ extends: 'baseline' }, OFF).code === 0 &&
+  reload({ extends: 'standard' }, OFF, { source: 'policy_settings' }).code === 0);
+
 // --- the Stop hook: a real repository, written past the editor ----------------------------------
 
 const STOP = path.join(__dirname, 'stop.js');

@@ -49,8 +49,16 @@ Done so far, in order:
   - Tests switched off joined `suppression-added`, which already knew some of the forms; a
     deleted test file is `test-file-deleted`.
   - The secret formats come with `THIRD-PARTY-NOTICES.md` for gitleaks.
-- [ ] `PreSkillShellCommand` and `ConfigChange`: their input is read on a live session first.
-- [ ] What block and ask do in bypassPermissions, on a live session.
+- [x] `PreSkillShellCommand` and `ConfigChange`, read on a live session
+  ([live session](docs/research/2026-12-20-live-session.md)). The guard runs on a skill's shell
+  commands as it is; `scripts/config.js` refuses a reload that turns the guard off, which without
+  it took effect mid-session.
+- [x] Block and ask in each permission mode, headless: a block holds in all four modes,
+  `bypassPermissions` included, and an ask is refused in all four. In an interactive
+  `bypassPermissions` session an ask still prompts the owner. The guard needs no change for them.
+- [ ] A refused reload is shown to nobody, and the file stays for the next session to load. The
+  Stop hook reads the turn's `reload of` lines and tells the owner, so the change is undone or
+  meant.
 - [x] Rolling a level out: observe mode, `CHANGELOG.md`, and `docs/install.md`.
 
 ### baseline holds in the form it recommends
@@ -75,10 +83,10 @@ with a case that must stop and one that must pass:
 |---|---|---|
 | `Monitor` runs shell commands | a command sent through `Monitor` passes every shell rule | add `Monitor` to the matcher and treat its `command` as a shell command |
 | `NotebookEdit` names its file `notebook_path` | path rules never see a notebook edit | add it to the matcher; read `notebook_path` as the path and `new_source` as the content |
-| `PreSkillShellCommand` | shell commands that skills inject are not checked | register the guard for it once its input is confirmed on a live session |
+| `PreSkillShellCommand` | shell commands that skills inject are not checked | done: the guard is registered for it, and a blocked command does not run |
 | `disableAllHooks` in a project's settings | takes effect mid-session; `standard` only warns | block it, and `claude plugin disable` or `uninstall` of agent-guard |
 | settings written by the shell | `echo … > .claude/settings.local.json` passes; path rules only see Edit and Write | a command rule for writes into `.claude/settings*.json`, a plugin's `hooks.json` and `.mcp.json` |
-| settings reloads | an edit made by a script slips past the Edit rule | a `ConfigChange` hook that refuses a reload turning the guard off, if its input allows it |
+| settings reloads | an edit made by a script slips past the Edit rule | done: `scripts/config.js` refuses the reload by `guard-off-in-settings` |
 
 ### What block and ask mean in each permission mode
 
@@ -91,10 +99,12 @@ Checked against the docs on 2026-12-20:
 | dontAsk | blocks | denied, since nobody is asked |
 | bypassPermissions | not stated; deny rules hold in every mode, so it very likely blocks | **not documented** |
 
-So before 0.4 ships: run both on a live session in bypassPermissions. If an ask is waved through
-there, the guard reads `permission_mode` from the hook input (if it is there) and turns an ask into
-a block in that mode, so a rule about secrets or publishing still holds for people who skip prompts.
-Whatever the result, the README says it.
+Run on a live session the same day, headless (`claude -p`), in default, acceptEdits, dontAsk and
+bypassPermissions ([live session](docs/research/2026-12-20-live-session.md)): a block held in all
+four, and an ask was refused in all four, the model reading the message each time. Nothing was
+waved through, so the guard does not turn an ask into a block; `permission_mode` is in the hook
+input if that is ever needed. In an interactive session in bypassPermissions the ask prompted the
+owner, as in default mode.
 
 ### Rules
 

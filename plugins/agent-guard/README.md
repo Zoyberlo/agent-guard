@@ -3,11 +3,19 @@
 Turns a project's written rules into rules that actually hold.
 
 A rule in `AGENTS.md` or `CLAUDE.md` is advisory: it works only while the agent reads it and keeps
-reading it. This plugin registers two hooks, so the rules it carries are enforced by the harness
+reading it. This plugin registers four hooks, so the rules it carries are enforced by the harness
 whether or not anything was read:
 
 - **`PreToolUse`** (`scripts/guard.js`) sees every `Edit`, `Write`, `Bash` and `PowerShell` call
-  before it runs. A rule scoped to any other tool is never asked.
+  before it runs, and `Monitor` and `NotebookEdit` as a shell command and an edit. A rule scoped to
+  any other tool is never asked.
+- **`PreSkillShellCommand`** (the same `guard.js`) sees the shell commands a skill runs as it
+  loads, which `PreToolUse` never sees. They meet the `Bash` and `PowerShell` rules. A blocked one
+  does not run, and the model reads `[not run: blocked by hook: …]` with the rule's message where
+  its output would have been. An ask is refused the same way: Claude Code cannot ask there.
+- **`ConfigChange`** (`scripts/config.js`) runs when a settings file changes on disk mid-session.
+  It refuses the reload when the new file turns the guard off, by the project's own
+  `guard-off-in-settings` rule (`standard`), so a script cannot do what an `Edit` may not.
 - **`Stop`** (`scripts/stop.js`) runs when a turn ends. It re-checks text rules on the lines the turn
   added, and runs the project's own gate. See [The Stop hook](#the-stop-hook).
 
@@ -24,12 +32,17 @@ Install once, then every repo declares its own rules. A project without that fil
 | `action` | the call | what the model sees | use it for |
 |---|---|---|---|
 | `block` (default) | refused | the message, as the reason | what has a safe alternative doing the same job |
-| `ask` | waits for the owner's permission prompt | the message, whichever way the owner answers | judgement calls: secrets, publishing, new dependencies |
+| `ask` | waits for the owner's permission prompt; refused where nobody can be asked | the message, whichever way the owner answers | judgement calls: secrets, publishing, new dependencies |
 | `warn` | goes through | the message, added to its context | traps where a false positive is plausible |
 
 When several rules fire on one call, a block wins wherever it sits in the file, and carries its own
 message. Otherwise every ask and warning that fired reaches the model together, and one ask is
 enough for the prompt.
+
+A block holds in every permission mode, `bypassPermissions` included. An ask prompts the owner
+even in `bypassPermissions`, where every other prompt is skipped. In a headless session
+(`claude -p`) nobody can answer, so it is refused in every mode, and the model reads the message
+([live session](../../docs/research/2026-12-20-live-session.md)).
 
 Every verdict is one line in `.claude/agent-guard.log`: time, verdict (`BLOCK`, `ASK`, `WARN`,
 `OBSERVE`, `BYPASS`, or `STOP` for a line the Stop hook found), rule, and the path or command, cut
@@ -303,6 +316,10 @@ exception, not for a rule that is merely inconvenient — if it is inconvenient,
 
 ## Failure behaviour
 
+A refused settings reload is shown to nobody: Claude Code says nothing, so the `BLOCK` line in the
+log is the only record. The file stays on disk with the change in it, and the next session loads
+it; the session that refused it keeps the settings it had.
+
 Every failure path allows the call: unparseable input, a missing or malformed rules file, a broken
 regex in one rule. A guard that wedges a session is worse than one that misses a case. A malformed
 rules file or a broken rule is reported to the model, with a request to tell the owner, so it
@@ -314,7 +331,7 @@ cannot disarm everything in silence.
 node scripts/selftest.js
 ```
 
-63 cases covering both path conventions, tool scoping (`Monitor` and `NotebookEdit` included), observe mode, the three actions and which one wins, the
+69 cases covering both path conventions, tool scoping (`Monitor` and `NotebookEdit` included), a skill's shell commands, settings reloads, observe mode, the three actions and which one wins, the
 log, the escape hatch, every fail-open path, how presets resolve (order, replacement, `actions`,
 diamonds and cycles), the Stop hook's text re-check and gate, and `check.js` catching a slow
 pattern. Run it after touching the engine.
