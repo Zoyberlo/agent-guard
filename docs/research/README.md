@@ -11,6 +11,7 @@ they came out.
 | [2026-12-20-report-a-existing-rules.md](2026-12-20-report-a-existing-rules.md) | Report A. Existing rule sets and hooks, answers to all ten questions, 16 rules it thought missing. Could not open this repository, so about a third of those already existed. |
 | [2026-12-20-report-b-hooks-policy-secrets.md](2026-12-20-report-b-hooks-policy-secrets.md) | Report B, short. Hook exit codes, `onFailure`, bypass mode, OPA and Cedar, secret scanners. |
 | [2026-12-20-report-c-libraries-and-incidents.md](2026-12-20-report-c-libraries-and-incidents.md) | Report C. cc-safety-net, config protection, incidents of 2025–2026, distribution channels. |
+| [2026-12-20-report-d-token-economy.md](2026-12-20-report-d-token-economy.md) | Report D, on a different question: saving tokens in Claude Code without losing accuracy, and what of it hooks can enforce. |
 | [2026-12-20-os-split-note.md](2026-12-20-os-split-note.md) | A design note on separate rule sets for Windows, WSL and Linux, written from this repository at `e93ef86`. Found the `wsl.exe … -e git` and `/mnt/c` gaps. |
 | [2026-12-20-verification.md](2026-12-20-verification.md) | What was checked, how, and the result: gaps probed through the presets, Claude Code claims against the docs, repository facts, timings. |
 | [probe.js](probe.js) | Re-runs the gap probes against the presets as they stand: `node docs/research/probe.js`. |

@@ -131,7 +131,37 @@ adds about 10 ms; the rest is Node starting.
   Betterleaks, report B says it is in active development.
 - Star counts quoted in the reports, where they differ from section 3.
 
-## 6. Where the os-split note was not followed as written
+## 6. Report D: token economy
+
+A different question from the brief: how to spend fewer tokens in Claude Code without losing
+accuracy. None of its numbers were re-measured here; they are its own, graded by it from A
+(independent, published method) to D (an author's claim). What was checked is how its section 5,
+"what hooks can enforce", meets this project:
+
+| report D suggests | agent-guard today | taken? |
+| --- | --- | --- |
+| A Stop hook checks a fact, and does not ask the model to verify again | `stopGate` runs the command itself, remembers a pass until the code changes, gives up after `tries` | already so |
+| Log every time a hook acts, or "saved nothing" cannot be told from "never ran" | every verdict is a line in `.claude/agent-guard.log` | already so |
+| Keep CLAUDE.md to what the agent cannot infer; LLM-written context files cost 20–23% more | a rule the guard enforces need not be in CLAUDE.md at all: its message arrives on the call that trips it | yes: a step of the migration procedure |
+| No Read, Glob or Grep under `vendor/`, `node_modules/`, build output, lock files | the matcher does not include Read, Glob, Grep; each would also pay Node's 44 ms start | a `lean` candidate, benched |
+| No rerun of a test that passed with nothing edited since | needs to know the last result: state between calls | a `lean` candidate, benched |
+| A cap on parallel subagents | needs state | a `lean` candidate, benched |
+| Force a skill in through a hook: alone it loaded 0 times in 10 | no such rule | yes: `requiresSkill`, benched |
+| No re-read of an unchanged file | Claude Code is said to have deduplicated this itself since v2.1.86 (not checked) | not taken |
+| Rewrite commands with `updatedInput` for quieter output | the guard judges calls and never edits them; the report itself measured +7.6% cost for the tool that does this (rtk) | not taken |
+| Inject a scope template at SessionStart | the guard speaks only when a call trips a rule | a `lean` candidate, benched |
+
+The owner then set the project's purpose wider than safety: an agent that works on a project
+correctly, uses and writes skills properly, is accurate and spends fewer tokens. So the
+suggestions above became candidates for the bench in ROADMAP 0.5 rather than ideas parked for
+later, and the bench itself comes first.
+
+Not checked: every figure in the report; the Claude Code version claims (`BASH_MAX_OUTPUT_LENGTH`,
+read deduplication in v2.1.86 and its stub removed in v2.1.317, `CLAUDE_CODE_PROMPT_CACHE_TTL`); and
+whether its source [23], the agent that used LSP 0 times, is the owner's own companion study. If it
+is, the report's "your experience is confirmed independently" is not independent.
+
+## 7. Where the os-split note was not followed as written
 
 - **One mechanism, not two.** The note puts environment-specific preset rules in overlay files
   (`standard.windows.json`) and gives project rules an `env` field. The plan uses the `env` field

@@ -5,6 +5,10 @@ and what of it was checked, is in [docs/research](docs/research/README.md).
 
 ## Decisions that shape everything below
 
+- **What it is for.** An agent that works on a project the way the project needs: safely, with the
+  right skill at the right moment, accurately, and without wasting tokens. Safety came first; it is
+  not the whole of it. All of it by mechanics, because what a model can ignore it ignores, and what
+  a hook enforces holds.
 - **Claude Code only.** One hook protocol, done properly. No export to Codex or Gemini CLI rules,
   and no attempt to normalise other agents' hook payloads.
 - **Public from the first day.** It is built for the owner's projects, and it is handed to other
@@ -21,8 +25,9 @@ and what of it was checked, is in [docs/research](docs/research/README.md).
   vendored parser is worth it.
 - **Fail open.** A guard that crashes or cannot read its rules lets the call through and says so.
   Claude Code's `onFailure: "block"` is not used: a broken guard would then block every call.
-- **Every rule earns its place.** It names something that went wrong, it says what to do instead,
-  and it has cases for what it must stop and what it must leave alone.
+- **Every rule earns its place.** A safety rule names something that went wrong; a rule for
+  accuracy or cost shows its effect on the bench (0.5). Either way it says what to do instead, and it
+  has cases for what it must stop and what it must leave alone.
 
 ## 0.4: close the holes, then add rules
 
@@ -97,7 +102,67 @@ covered today.
 - **An install guide for someone who is not the owner**: Windows, the desktop app, a first
   `agent-guard.json`, how to read the log, how to turn a rule off.
 
-## 0.5: accuracy
+## 0.5: measure, then skills, accuracy and cost
+
+A rule about accuracy or cost makes a claim, and a claim needs a measurement, so the bench comes
+first.
+
+### The bench
+
+- **Tasks** from the owner's projects' history: a commit that fixed something, with a test that
+  fails before it and passes after. The agent starts on the parent commit with the issue or the
+  commit's description; only the tests judge.
+- **Two arms**, with and without the rule or add-on under test, run headless
+  (`claude -p … --output-format json`). Claude Code's version, the model, the effort and the MCP
+  servers are the same in both; `--max-budget-usd` stops a runaway.
+- **Measured**: cost per solved task first; then the solve rate, turns, new input tokens (uncached
+  plus cache writes), cache reads, calls per tool. Every hook verdict is logged, so "saved nothing"
+  can be told from "never ran".
+- **Pairs only**: the same task in both arms. Identical runs differ by a median 22% in cost
+  (report D), so one run per task says nothing: a pilot of 10 tasks × 3 runs, then 20–30 tasks.
+- **It costs real tokens**: tens of dollars, or a share of a subscription's limit, per round. A rule
+  is benched when it is proposed, not on every change.
+- **The tasks stay private.** They come from the owner's projects; the harness and the aggregate
+  results are published, the task set is not.
+
+A rule for accuracy or cost goes into a preset only when the bench shows it lowers the cost per
+solved task without lowering the solve rate, or raises the solve rate.
+
+### Skills used when they are needed
+
+Left to itself, an agent loaded a skill 0 times in 10; injected by a hook, the same skill cut cost
+by 10.3% (report D). So:
+
+- **`requiresSkill`**, a new condition. A rule names a skill, and a call it matches is refused
+  until that skill has been loaded in this session; the message says which one. "Before editing
+  `database/migrations/`, load the migrations skill." It needs state between calls: a PostToolUse
+  hook on the Skill tool records what was loaded, per session, as the Stop hook already keeps
+  per-session state. The Skill tool's input is checked on a live session first.
+- **A short list at session start**: which skills the project has and when each applies. Benched
+  against no list.
+
+### Skills written to a standard
+
+When the agent writes a skill, content rules hold it to what makes a skill get used: frontmatter
+with a `name` and a `description` that says when to use it, within the length limits, and none of
+the ALWAYS or CRITICAL ritual (report D: removing such wording cut cost by 9% and raised accuracy).
+The standard comes from Anthropic's skill documentation, read before the rules are written. A new
+add-on, `skills`.
+
+### Accuracy and cost
+
+Candidates for an add-on, `lean`, each benched before it ships:
+
+- no Read, Glob or Grep under `vendor/`, `node_modules/`, build output or lock files: a warning,
+  since reading a library's source is sometimes the job. Each such hook also pays Node's 44 ms start;
+- a cap on parallel subagents, which multiply total tokens 2.6–3 times (report D);
+- no rerun of a test that passed with nothing edited since;
+- a scope template at session start: the task's bounds, the smallest sufficient change, when to stop.
+
+Report D's own lesson stays the rule here: a hook's savings counter can claim millions of tokens
+while the bill goes up. Only the bench decides.
+
+## 0.6: a sharper engine
 
 - **Parser trial.** On a branch, vendor a pure-JS bash parser (unbash is the first candidate) and
   match shell rules against each simple command instead of the raw line. A command that cannot be
@@ -150,6 +215,9 @@ plugin, one project at a time:
 4. Keep its cases beside the config and run `check.js`: every old case passes, against the new
    set, before the old engine goes.
 5. Optionally a week in observe mode, if the move changed what blocks.
+6. Take out of the project's CLAUDE.md or AGENTS.md every rule the guard now enforces. The model is
+   told when it trips one, and a context file is paid for on every turn: report D cites +20–23% cost
+   for LLM-written ones.
 
 ## 1.0: a format people can rely on
 
@@ -180,6 +248,7 @@ few weeks of the presets running on real projects without a rule being reworded.
 | Case-insensitive path guard | Too narrow for what it costs. |
 | Deny by default: block any command it does not recognise | The presets name traps and let the rest through; an allowlist is a different product, and cc-safety-net's Paranoid level already is one. |
 | Overlay files per environment | One mechanism, the `env` field, above. |
+| Rewriting commands for quieter output (`updatedInput`) | The guard judges calls and never edits them; report D measured +7.6% cost for the tool that does this. |
 
 ## Prior art worth reading
 
