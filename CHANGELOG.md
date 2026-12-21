@@ -4,6 +4,20 @@ What changed in each version of the agent-guard plugin, newest first. Rule ids, 
 preset names are a contract: a change to one is listed here, with what a project has to do about
 it. "Nothing to do" is said when that is the case.
 
+## Unreleased
+
+### Added
+
+- **The bench**, `bench/`: measures what a rule or an add-on does to the cost per solved task and
+  the solve rate, on fixes from a project's own history, run in pairs. It is not part of the plugin.
+  Nothing to do.
+- **`baseline`**, now 12 rules: `bulk-delete-root-or-home` stops a delete that takes its targets
+  from a search or a listing of the root or a home directory: `find ~ -delete`, `find / -exec rm`,
+  `ls ~ | xargs rm -rf`, `gci $HOME | ri -r`. `rm-root-or-home` saw none of them, since the root or
+  the home is not an argument of the delete there. A search that starts in a directory under them
+  passes. It blocks in every level; a project that runs such a search on purpose sets the rule's id
+  to `"off"` in `actions`.
+
 ## 0.4.0 (2026-12-20)
 
 ### Added

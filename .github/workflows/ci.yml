@@ -22,6 +22,8 @@ jobs:
           node-version: "20"
       - name: Self-test
         run: node plugins/agent-guard/scripts/selftest.js
+      - name: The bench's own test, on a stand-in for claude
+        run: node bench/selftest.js
       - name: The presets are what the generator makes
         run: |
           node tools/gen-presets.js

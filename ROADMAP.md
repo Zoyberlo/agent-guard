@@ -157,6 +157,33 @@ first.
 - **The tasks stay private.** They come from the owner's projects; the harness and the aggregate
   results are published, the task set is not.
 
+Done so far:
+
+- [x] The harness, [bench/](bench/README.md): it drafts tasks from a repository's history, checks
+  that each task's hidden tests fail before the fix and pass after it, runs every arm in pairs and
+  reports. Each session records the plugins it started with and every hook run, besides the
+  verdicts. CI runs a whole round on a stand-in for `claude`; a toy task ran on Claude Code
+  2.1.353.
+- [x] The task set for the pilot. A scan of the owner's projects found over a hundred fixes that
+  change a test together with code, most of them in Laravel and Vue projects. Ten passed `verify`
+  and were rewritten as problems: four backend (PHPUnit) and six frontend (Vitest). Tests that need
+  the database wait: the migrations are written for MySQL, and the sandbox blocks its socket.
+- [x] Every session fenced in by its settings, since nobody answers a prompt: Bash in Claude Code's
+  sandbox, set to fail closed; `acceptEdits` for Edit and Write, which the sandbox does not cover.
+- [x] The pilot: 10 tasks × 3 runs, `standard` against no guard
+  ([results](docs/research/2026-12-21-bench-pilot.md)). The same 21 of 30 solved in both arms; the
+  guarded arm cost a median 11% more per run (p = 0.09), where `scripted-edit` warned and the agent
+  redid edits with the Edit tool. Open: whether `scripted-edit` pays for what it costs, and tasks of
+  middle difficulty, since seven tasks were always solved and three never.
+- [x] A project's own context files against none ([results](docs/research/2026-12-21-bench-pilot.md)):
+  `CLAUDE.md`, `AGENTS.md` and the knowledge base they point to cost a median 82% more per run
+  (p < 0.001, 19 pairs, stopped at seven tasks), with the same tasks solved. Open: which part of
+  them pays for itself.
+- A round is run only when a decision on the main items waits on its answer: every session spends
+  the owner's subscription limit. The open questions above wait until `requiresSkill` and the
+  skills add-on have results of their own. A round goes in steps: five tasks at two runs each,
+  stopped when every task points the same way. More tasks, not more runs per task.
+
 A rule for accuracy or cost goes into a preset only when the bench shows it lowers the cost per
 solved task without lowering the solve rate, or raises the solve rate.
 

@@ -1,0 +1,13 @@
+{
+  "model": "sonnet",
+  "effort": "medium",
+  "maxBudgetUsd": 2,
+  "runs": 3,
+  "arms": {
+    "control": {},
+    "standard": {
+      "plugin": true,
+      "files": { ".claude/agent-guard.json": { "extends": ["standard"] } }
+    }
+  }
+}

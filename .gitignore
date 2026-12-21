@@ -1,3 +1,5 @@
 node_modules/
 .claude/agent-guard.log
 *.log
+# The bench's tasks and results: copies of private projects and full sessions.
+bench/private/

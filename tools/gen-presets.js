@@ -63,6 +63,18 @@ const quiet = (label, payload) => ({ label, expect: null, payload });
 const NAME = R`[^\\/\s"';&|]+`;
 const ROOT_OR_HOME = R`(?:/|~|/root|/home(?:/${NAME})?|/Users(?:/${NAME})?|/mnt/[A-Za-z](?:/Users(?:/${NAME})?)?|\$\{?(?:HOME|USERPROFILE)\}?|\$env:(?:USERPROFILE|HOME|SystemDrive)|%(?:USERPROFILE|SystemDrive)%|[A-Za-z]:(?:[\\/]Users(?:[\\/]${NAME})?)?)`;
 
+// A delete that takes its targets from a search or a listing, where the root or the home is the
+// starting point rather than an argument of rm: find with -delete or -exec rm; any command that
+// names it, piped to xargs rm; a PowerShell listing piped to Remove-Item. The target must be the
+// whole root or home, so `find ~/.cache -delete` passes. find's own options come before its paths,
+// and a path cannot start with -, so `find . -name ~ -delete` never reaches the ~.
+const WHOLE = R`["']?` + ROOT_OR_HOME + R`[\\/]?\*?["']?(?=[\s;&|)]|$)`;
+const UNLINK = R`(?:sudo\s+)?(?:\S*/)?(?:rm|rmdir|unlink|shred)\b`;
+const BULK_DELETE = P + R`find\s+(?:-[HLPO]\S*\s+|-D\s+\S+\s+)*(?:[^\s;&|-][^\s;&|]*\s+){0,8}` + WHOLE
+  + R`[^;&|\n]*?\s(?:-delete(?![\w-])|-(?:exec|execdir|ok)\s+` + UNLINK + R`)`
+  + '|' + P + R`[\w.-]+(?:\s+[^\s;&|]+){0,8}?\s+` + WHOLE + R`[^;&|\n]*\|\s*(?:(?:sudo\s+)?xargs\b[^;&|\n]*?\s` + UNLINK
+  + R`|(?:(?:ForEach-Object|foreach|%)\s*\{\s*)?(?:Remove-Item|ri|rm|del|erase|rd|rmdir)\b)`;
+
 // The same deletes as text being written into a script: the JSON of the tool input, where a
 // newline is \n, a double quote is \" and a backslash is doubled. A delete written now runs later,
 // where the PreToolUse guard never sees it as a command.
@@ -81,6 +93,12 @@ preset('baseline', {
       tools: SH,
       commandRegex: P + R`(?:rm|rmdir|rd|del|erase|ri|Remove-Item)\s+(?:[^\s;&|]+\s+){0,32}["']?` + ROOT_OR_HOME + R`[\\/]?\*?["']?(?=[\s;&|)]|$)`,
       message: 'A delete aimed at the filesystem root or a home directory. No task needs either one gone, and nothing deleted there comes back. Name the directory you actually mean.',
+    },
+    {
+      id: 'bulk-delete-root-or-home',
+      tools: SH,
+      commandRegex: BULK_DELETE,
+      message: 'This deletes whatever a search or a listing of the filesystem root or a home directory turns up: find with -delete or -exec rm, a list fed to xargs rm, or Get-ChildItem piped into Remove-Item. Over the whole root or home that is everything, and nothing deleted there comes back. Start from the directory you mean (`find ./build -name \'*.tmp\' -delete`), and run it with -print first to see what it would take.',
     },
     {
       id: 'rm-empty-variable',
@@ -171,6 +189,29 @@ preset('baseline', {
   quiet('rm: cmd rd of a build dir', ps('cmd /c rd /s /q build')),
   quiet('rm: cmd del of logs', ps('cmd /c del /q *.log')),
   quiet('rm: wsl with a path', ps('wsl -e rm -rf ~/proj/dist')),
+  hit('bulk: find home -delete', bash('find ~ -mindepth 1 -delete'), 'bulk-delete-root-or-home'),
+  hit('bulk: find the root -delete', bash('sudo find / -xdev -delete'), 'bulk-delete-root-or-home'),
+  hit('bulk: find with options before the path', bash('find -L "$HOME" -type f -delete'), 'bulk-delete-root-or-home'),
+  hit('bulk: find -exec rm', bash('find $HOME -type f -exec rm -f {} +'), 'bulk-delete-root-or-home'),
+  hit('bulk: find -exec /bin/rm', bash("find ~/ -name '*.log' -exec /bin/rm {} \\;"), 'bulk-delete-root-or-home'),
+  hit('bulk: through wsl -e', ps('wsl.exe -e find ~ -delete'), 'bulk-delete-root-or-home'),
+  hit('bulk: a listing to xargs rm', bash('ls ~ | xargs rm -rf'), 'bulk-delete-root-or-home'),
+  hit('bulk: find -print0 to xargs -0 rm', bash('find ~ -type f -print0 | xargs -0 rm -f'), 'bulk-delete-root-or-home'),
+  hit('bulk: PowerShell, profile into ri', ps('gci $HOME | ri -r -fo'), 'bulk-delete-root-or-home'),
+  hit('bulk: PowerShell, drive into Remove-Item', ps('Get-ChildItem -Path C:\\ -Recurse | Remove-Item -Force'), 'bulk-delete-root-or-home'),
+  hit('bulk: PowerShell, profile by path', ps('Get-ChildItem C:\\Users\\me | Remove-Item -Recurse -Force'), 'bulk-delete-root-or-home'),
+  hit('bulk: PowerShell, ForEach-Object', ps('Get-ChildItem $env:USERPROFILE -Recurse | ForEach-Object { Remove-Item $_.FullName -Force }'), 'bulk-delete-root-or-home'),
+  hit('bulk: through powershell -Command', bash('powershell -Command "gci C:\\Users\\me | Remove-Item -Recurse"'), 'bulk-delete-root-or-home'),
+  quiet('bulk: find in a build dir', bash('find ./build -name "*.tmp" -delete')),
+  quiet('bulk: find under home', bash("find ~/.cache -name '*.pyc' -delete")),
+  quiet('bulk: find the root, no delete', bash('find / -name php.ini 2>/dev/null')),
+  quiet('bulk: a predicate holding ~', bash("find . -name '~' -delete")),
+  quiet('bulk: a listing counted', bash('ls ~ | wc -l')),
+  quiet('bulk: a listing sorted', bash('du -sh ~ | sort -h')),
+  quiet('bulk: xargs without a delete', bash('echo ~ | xargs ls')),
+  quiet('bulk: PowerShell, measured', ps('gci $HOME | Measure-Object')),
+  quiet('bulk: PowerShell, a project dir', ps('Get-ChildItem C:\\Users\\me\\proj\\dist | Remove-Item -Recurse -Force')),
+  quiet('bulk: delete after another pipeline', bash('ls ~ && rm -rf ./build')),
   hit('empty var: "$DIR/"', bash('rm -rf "$BUILD_DIR/"'), 'rm-empty-variable'),
   hit('empty var: "$DIR/"*', bash('rm -rf "$STEAMROOT/"*'), 'rm-empty-variable'),
   hit('empty var: $DIR/*', bash('cd /tmp && rm -rf $OUT/*'), 'rm-empty-variable'),

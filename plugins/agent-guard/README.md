@@ -78,12 +78,13 @@ Each level contains the one before it.
 
 | level | rules | what goes in it |
 |---|---|---|
-| `baseline` | 11, all block | Only what cannot be undone from inside the session and has a safe alternative. Safe to turn on without reading it. |
+| `baseline` | 12, all block | Only what cannot be undone from inside the session and has a safe alternative. Safe to turn on without reading it. |
 | `standard` | +55: 20 block, 12 ask, 23 warn | Traps that quietly give a wrong result, files only the owner changes, secrets. Every rule comes from something that went wrong in a real project. |
 | `strict` | +5, and 22 promoted | `standard`'s warnings become blocks or asks. The agent changes no repository state and no infrastructure: state-changing git, `gh` and `glab` are printed for the owner to run; CI, deploys, new tools and new dependencies ask. |
 
 `baseline` stops a delete aimed at the root, a drive or a home directory (`rm`, `Remove-Item`, cmd's
-`rd` and `del`, and a Windows drive or profile seen from WSL as `/mnt/c`), a plain force push
+`rd` and `del`, and a Windows drive or profile seen from WSL as `/mnt/c`), the same reached through a
+search or a listing (`find ~ -delete`, `ls ~ | xargs rm`, `gci $HOME | Remove-Item`), a plain force push
 (`--force-with-lease` is fine), `git reset --hard` and its relatives, `git clean -f`, hand edits
 under `.git/`, deleting Docker volumes, and `wsl --unregister`. Its rules hold when the command
 goes through `git.exe`, `cmd /c` or `wsl.exe … -e`, the form `git-on-wsl-share` recommends.

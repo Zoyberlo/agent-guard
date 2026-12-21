@@ -108,9 +108,9 @@ rule of the project's own with the same `id` replaces the inherited one.
 
 | level | rules | holds |
 | --- | --- | --- |
-| `baseline` | 11 | only what cannot be undone and has a safe alternative: `rm -rf ~` or a drive (cmd's `rd` and `del`, `/mnt/c` from WSL included), `rm -rf "$DIR/"` with `DIR` unchecked, a delete deferred into a `trap` or a script, a directory named `~`, a plain force push, `git reset --hard`, `git clean -f`, hand edits under `.git/`, deleting Docker volumes, `wsl --unregister`. Also through `git.exe`, `cmd /c` and `wsl.exe -e`. Everything blocks. |
-| `standard` | 66 | `baseline`, plus traps that quietly give a wrong result, secrets, files only the owner changes |
-| `strict` | 71 | `standard` with its warnings promoted; the agent changes no repository state and no infrastructure |
+| `baseline` | 12 | only what cannot be undone and has a safe alternative: `rm -rf ~` or a drive (cmd's `rd` and `del`, `/mnt/c` from WSL included), the same reached through `find -delete`, `xargs rm` or a listing piped into `Remove-Item`, `rm -rf "$DIR/"` with `DIR` unchecked, a delete deferred into a `trap` or a script, a directory named `~`, a plain force push, `git reset --hard`, `git clean -f`, hand edits under `.git/`, deleting Docker volumes, `wsl --unregister`. Also through `git.exe`, `cmd /c` and `wsl.exe -e`. Everything blocks. |
+| `standard` | 67 | `baseline`, plus traps that quietly give a wrong result, secrets, files only the owner changes |
+| `strict` | 72 | `standard` with its warnings promoted; the agent changes no repository state and no infrastructure |
 
 | add-on | for |
 | --- | --- |
@@ -183,6 +183,7 @@ plugins/agent-guard/
   examples/                        a starting rules file, and cases for it
   THIRD-PARTY-NOTICES.md           the licence of the secret formats taken from gitleaks
 tools/gen-presets.js               writes presets/ from readable sources; CI fails if they differ
+bench/                             measures what a rule or add-on does to cost and solve rate
 docs/install.md                    installing it, for someone who never installed a plugin
 CHANGELOG.md                       what changed in each version, and what to do about it
 docs/research/                     the research the roadmap rests on, and probe.js to re-check it

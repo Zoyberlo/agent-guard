@@ -17,5 +17,6 @@ they came out.
 | [probe.js](probe.js) | Re-runs the gap probes against the presets as they stand: `node docs/research/probe.js`. |
 | [2026-12-20-live-session.md](2026-12-20-live-session.md) | What a running Claude Code showed: block and ask in each permission mode, the input of `PreSkillShellCommand` and `ConfigChange`, and the guard holding there. |
 | [live-probe.sh](live-probe.sh) | Re-runs those sessions headless on haiku, for a few cents: `bash docs/research/live-probe.sh`. |
+| [2026-12-21-bench-pilot.md](2026-12-21-bench-pilot.md) | The bench's first rounds on ten real tasks, aggregate only: what the `standard` guard costs, and a project's context files. |
 
 A new round of research goes in as `YYYY-MM-DD-…` files beside these, with its own verification.
