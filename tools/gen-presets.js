@@ -70,9 +70,13 @@ const ROOT_OR_HOME = R`(?:/|~|/root|/home(?:/${NAME})?|/Users(?:/${NAME})?|/mnt/
 // and a path cannot start with -, so `find . -name ~ -delete` never reaches the ~.
 const WHOLE = R`["']?` + ROOT_OR_HOME + R`[\\/]?\*?["']?(?=[\s;&|)]|$)`;
 const UNLINK = R`(?:sudo\s+)?(?:\S*/)?(?:rm|rmdir|unlink|shred)\b`;
+// The commands that put a list of paths on a pipe. A named verb, not any word: after the launcher
+// prefix, any word would let every way of reading a wsl.exe option line go on to the arguments,
+// which check.js timed at 430 ms on a 20 KB command.
+const LISTER = R`(?:ls|dir|find|fd|fdfind|du|tree|echo|printf|grep|rg|locate|gci|gi|Get-ChildItem|Get-Item|Resolve-Path)\b`;
 const BULK_DELETE = P + R`find\s+(?:-[HLPO]\S*\s+|-D\s+\S+\s+)*(?:[^\s;&|-][^\s;&|]*\s+){0,8}` + WHOLE
   + R`[^;&|\n]*?\s(?:-delete(?![\w-])|-(?:exec|execdir|ok)\s+` + UNLINK + R`)`
-  + '|' + P + R`[\w.-]+(?:\s+[^\s;&|]+){0,8}?\s+` + WHOLE + R`[^;&|\n]*\|\s*(?:(?:sudo\s+)?xargs\b[^;&|\n]*?\s` + UNLINK
+  + '|' + P + LISTER + R`(?:\s+[^\s;&|]+){0,8}?\s+` + WHOLE + R`[^;&|\n]*\|\s*(?:(?:sudo\s+)?xargs\b[^;&|\n]*?\s` + UNLINK
   + R`|(?:(?:ForEach-Object|foreach|%)\s*\{\s*)?(?:Remove-Item|ri|rm|del|erase|rd|rmdir)\b)`;
 
 // The same deletes as text being written into a script: the JSON of the tool input, where a
