@@ -229,6 +229,8 @@ while the bill goes up. Only the bench decides.
 
 ## 0.6: the rest of the program
 
+Released as 0.6.0 on 2026-12-22.
+
 - [x] **Rules per environment.** `"env"` on a rule or a case names `windows`, `wsl` or `linux`; the hook
   finds out where it runs. `check.js` covers all three in one run, and `--env` picks one. Five rules
   are for `windows` now, the ones that raised false alarms elsewhere: `msys-path-conversion`,

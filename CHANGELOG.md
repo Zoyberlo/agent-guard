@@ -4,7 +4,7 @@ What changed in each version of the agent-guard plugin, newest first. Rule ids, 
 preset names are a contract: a change to one is listed here, with what a project has to do about
 it. "Nothing to do" is said when that is the case.
 
-## Unreleased
+## 0.6.0 (2026-12-22)
 
 ### Added
 
