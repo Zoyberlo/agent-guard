@@ -763,7 +763,7 @@ check('skill: nothing is written down where no rule asks', () =>
 
 check('skill: both ways of loading are hooked up', () => {
   const { hooks } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'hooks', 'hooks.json'), 'utf8'));
-  const runs = (event) => hooks[event].some((h) => h.hooks.some((x) => x.command.includes('scripts/skills.js')));
+  const runs = (event) => hooks[event].some((h) => h.hooks.some((x) => x.args.join().includes('scripts/skills.js')));
   return runs('PostToolUse') && hooks.PostToolUse[0].matcher === 'Skill' && runs('UserPromptExpansion');
 });
 
@@ -950,6 +950,16 @@ check('check: every environment is covered in one run, or one is picked out', ()
   return all.code === 0 && /2 live, 0 unprovable, 0 dead/.test(all.out) && one.code === 0 && /1 live/.test(one.out) && !/two/.test(one.out);
 });
 
+check('documents: a guide may name a command; a script, a pipe and an open heredoc may not', () => {
+  const one = { rules: [{ id: 'drop', tools: ['Bash'], command: 'docker volume rm', message: 'm' }] };
+  const code = (command, config = one) => run({ tool_name: 'Bash', tool_input: { command } }, { config }).code;
+  const doc = (to, more = '') => `${to} <<'EOF'${more}\ndocker volume rm x\nEOF\necho done`;
+  return code(doc('cat > docs/guide.md')) === 0 && code(doc('cat >> "my notes/a.txt"')) === 0 && code(doc('tee -a a.html')) === 0 &&
+    code(doc('cat > clean.sh')) === 2 && code(doc('cat')) === 2 && code(doc('bash')) === 2 && code(doc('cat > a.md', ' | sh')) === 2 &&
+    code(doc('cat > a.md') + '\ndocker volume rm y') === 2 && code("cat > a.md <<'EOF'\ndocker volume rm x") === 2 &&
+    code(doc('cat > a.md'), { rules: [{ ...one.rules[0], documents: true }] }) === 2;
+});
+
 // --- the schema, and the fields it knows ---------------------------------------------------------
 
 const SCHEMA = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'agent-guard.schema.json'), 'utf8'));
@@ -1007,7 +1017,7 @@ const shell = (command) => ({ tool_name: 'Bash', tool_input: { command } });
 const OWN = {
   _note: 'kept',
   rules: [
-    { id: 'my-force-push', tools: ['Bash'], commandRegex: 'push\\s+--force', message: 'm' },
+    { id: 'my-force-push', tools: ['Bash'], commandRegex: 'git\\s+push\\s+--force', message: 'm' },
     { id: 'my-env', tools: ['Bash'], action: 'block', command: 'setx ', message: 'm' },
     { id: 'blades', path: '/views/', message: 'm' },
     { id: 'untested', path: '/untested/', message: 'm' },
@@ -1028,7 +1038,75 @@ const OWN_FILES = {
   '.claude/settings.json': { hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: 'node .claude/guard.js' }] }] } },
 };
 
-check('migrate: judged by the cases: what a preset holds goes, the rest stays, and the old cases still pass', () => {
+check('hooks: node is started by itself, with no shell to lose an exit code or a quote', () => {
+  // Without Git Bash, Windows would run a command line in PowerShell, which turns exit 2 into 1.
+  const { hooks } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'hooks', 'hooks.json'), 'utf8'));
+  return Object.values(hooks).flat().flatMap((g) => g.hooks).every((h) =>
+    h.command === 'node' && h.args.length === 1 && fs.existsSync(h.args[0].replace('${CLAUDE_PLUGIN_ROOT}', path.join(__dirname, '..'))));
+});
+
+check('samples: a call for every alternative of a pattern, or a word that it could not be done', () => {
+  const { patternStrings } = require('./samples');
+  const git = patternStrings('\\bgit\\s+(add|commit|push(?:\\s+--tags)?)\\b');
+  return git.whole && ['git add', 'git commit', 'git push', 'git push --tags'].every((s) => git.all.includes(s)) && !patternStrings('(?<a>x)\\k<a>').whole;
+});
+
+const migrated = (config, cases = [], more = {}) => require('./migrate').propose({ config, cases, projectDir: '/p', ...more });
+const fate = (p, id) => (p.dropped.some((d) => d.rule.id === id) ? 'gone' : 'kept');
+
+check('migrate: a rule goes only whole: a case for one half does not speak for the other', () => {
+  const rule = (more) => ({ id: 'no-secrets', contentRegex: `AKIA[0-9A-Z]{16}${more}`, message: 'm' });
+  const cases = [{ label: 'aws', payload: write_('/p/a.js', 'k = "AKIAQWERTYUIOPASDFGH"'), expect: 'no-secrets' }];
+  const half = migrated({ rules: [rule('|INTERNAL-TOKEN-[0-9]{8}')] }, cases);
+  return fate(half, 'no-secrets') === 'kept' && half.kept[0].why.includes('INTERNAL-TOKEN') && fate(migrated({ rules: [rule('')] }, cases), 'no-secrets') === 'gone';
+});
+
+check('migrate: the level a project is on is kept, and a lower one is called weaker', () => {
+  const strict = { extends: 'strict', rules: [] };
+  const lower = migrated(strict, [], { level: 'standard' });
+  return migrated(strict).names.join() === 'strict' && !migrated(strict).weaker.length && migrated({ extends: 'baseline', rules: [] }).names.join() === 'baseline' &&
+    lower.weaker.length > 10 && lower.weaker.some((w) => w.label.startsWith('strict: '));
+});
+
+check('migrate: a rule for every system does not go to a preset\'s rule for one', () => {
+  const p = migrated({ rules: [{ id: 'share', tools: ['Bash'], command: 'git -C //wsl.localhost/U/a status', message: 'm' }] });
+  return fate(p, 'share') === 'kept' && fate(migrated({ rules: [{ id: 'share', env: 'windows', tools: ['Bash'], command: 'git -C //wsl.localhost/U/a status', message: 'm' }] }), 'share') === 'gone';
+});
+
+check('migrate: study-only is never brought in unasked, quiet cases or none', () =>
+  !migrated({ rules: [{ id: 'mine', path: '/src/', message: 'm' }] }, [{ payload: edit('/p/src/a.js'), expect: 'mine' }]).names.includes('study-only'));
+
+check('migrate: a rule that waits for a skill, and a case for one system, raise no false alarm', () => {
+  const p = migrated({ rules: [{ id: 'skilled', path: '/db/', requiresSkill: 'db', message: 'm' }, { id: 'in-wsl', env: 'wsl', path: '/w/', message: 'm' }] },
+    [{ payload: edit('/p/db/a.sql'), expect: 'skilled' }, { payload: edit('/p/db/a.sql'), loaded: ['db'], expect: null }, { payload: edit('/p/w/a'), env: 'wsl', expect: 'in-wsl' }]);
+  return !p.weaker.length && !p.stopped.length && p.kept.length === 2;
+});
+
+check('migrate: a broken cases file is said in a line, and a weaker proposal is not written', () =>
+  withProject({ '.claude/agent-guard.json': OWN, '.claude/agent-guard.cases.json': '[{' }, (dir) => {
+    const broken = script('migrate.js', dir);
+    return broken.code === 2 && broken.out.includes('cannot be read') && !broken.out.includes('    at ');
+  }) &&
+  withProject({ '.claude/agent-guard.json': { extends: 'strict' } }, (dir, read) => {
+    const r = script('migrate.js', dir, '--level', 'baseline', '--out', path.join(dir, '.claude'));
+    return r.code === 1 && r.out.includes('Not written') && JSON.parse(read('.claude/agent-guard.json')).extends === 'strict';
+  }));
+
+check('init: a .gitignore in UTF-16 is left as it is, and a folder in the way is said plainly', () =>
+  withProject({ '.gitignore': '' }, (dir) => {
+    fs.writeFileSync(path.join(dir, '.gitignore'), Buffer.from('\ufeffvendor/\n', 'utf16le'));
+    const r = script('init.js', dir, '--write');
+    return r.code === 0 && r.out.includes('not UTF-8') && fs.readFileSync(path.join(dir, '.gitignore')).equals(Buffer.from('\ufeffvendor/\n', 'utf16le'));
+  }) &&
+  withProject({ '.claude': 'a file' }, (dir) => {
+    const r = script('init.js', dir, '--write');
+    return r.code === 2 && r.out.includes('Cannot write') && !r.out.includes('    at ');
+  }));
+
+check('doctor: a mistyped field is pointed out, since the rule may stop nothing', () =>
+  machine({ config: { rules: [{ id: 'r', pathh: '/x/', message: 'm' }] }, live: { at: 1 } }).said('warn', 'no field "pathh"'));
+
+check('migrate: judged by the cases and by its pattern: what a preset holds goes, the rest stays', () => {
   const { propose } = require('./migrate');
   const p = propose({ config: OWN, cases: OWN_CASES, projectDir: '/p' });
   const kept = Object.fromEntries(p.kept.map((k) => [k.rule.id, k.id]));
@@ -1037,7 +1115,7 @@ check('migrate: judged by the cases: what a preset holds goes, the rest stays, a
     kept.blades === 'blades' && kept.untested === 'untested' &&
     kept['curl-pipe-shell'] === 'curl-pipe-shell-own' && // the preset's rule of that name stops more
     !p.names.includes('study-only') && // it would stop the ordinary edit
-    p.stopped.map((s) => s.c.label).join() === 'reset' && !p.weaker.length && !p.problems.length && p.config._note === 'kept';
+    p.stopped.map((s) => s.label).join() === 'reset' && !p.weaker.length && !p.problems.length && p.config._note === 'kept';
 });
 
 check('migrate: changes nothing until told, and then keeps what was there', () =>

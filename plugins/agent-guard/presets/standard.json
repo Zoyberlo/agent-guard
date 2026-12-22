@@ -5,7 +5,7 @@
     {
       "id": "curl-pipe-shell",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "\\b(?:curl|wget)\\b[^;&\\n]*\\|\\s*(?:sudo\\s+(?:-\\S+\\s+)*)?(?:(?:ba|z|da|k)?sh\\b|php\\s*(?:$|[;&|)])|python3?\\s+-\\s*(?:$|[;&|)])|node\\s*(?:-\\s*)?(?:$|[;&|)]))|\\b(?:(?:ba|z|da|k)?sh|source)\\s+<\\(\\s*(?:curl|wget)\\b|\\b(?:iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\\b[^;\\n]*\\|\\s*(?:iex|Invoke-Expression)\\b",
+      "commandRegex": "\\b(?:curl|wget)\\s(?:\"[^\"\\n]*\"|'[^'\\n]*'|[^;&\\n\"'])*\\|\\s*(?:sudo\\s+(?:-\\S+\\s+)*)?(?:(?:ba|z|da|k)?sh\\b|php\\s*(?:$|[;&|)])|python3?\\s+-\\s*(?:$|[;&|)])|node\\s*(?:-\\s*)?(?:$|[;&|)]))|\\b(?:(?:ba|z|da|k)?sh|source)\\s+<\\(\\s*(?:curl|wget)\\b|\\b(?:iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\\b[^;\\n]*\\|\\s*(?:iex|Invoke-Expression)\\b",
       "message": "A downloaded script piped straight into a shell runs code nobody has read. Install from the distribution's packages or the language's package manager at a pinned version, or download the script, read it, then run it. If none of that fits, ask the owner."
     },
     {
@@ -30,15 +30,15 @@
     {
       "id": "force-add-ignored",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+add\\b[^;&|\\n]*\\s(?:-[a-zA-Z]*f[a-zA-Z]*|--force)(?![\\w-])",
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:(?:then|do|else|time|exec|command|env|nohup|eval|!)\\s+)*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+add\\b[^;&|\\n]*\\s(?:-[a-zA-Z]*f[a-zA-Z]*|--force)(?![\\w-])",
       "message": "git add -f commits what .gitignore keeps out on purpose: secrets, build output, and the agent notes many projects keep untracked. Commit only what is tracked; if an ignored file really belongs in the repository, change .gitignore with the owner."
     },
     {
       "id": "git-on-wsl-share",
       "env": "windows",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "\\bgit(?:\\.exe)?\\b[^;&|\\n]*\\s[\"']?[\\\\/]{2}wsl(?:\\.localhost|\\$)[\\\\/]|\\b(?:cd|pushd|Set-Location|sl)\\s+[\"']?[\\\\/]{2}wsl(?:\\.localhost|\\$)[\\\\/][^;&|\\n]*(?:&&|;)\\s*git\\b",
-      "message": "Git from Windows on a \\\\wsl.localhost share leaves a stale .git/index.lock behind, reports every file as changed because of line endings, and trips \"dubious ownership\". Run git inside WSL: wsl.exe -d <distro> --cd <linux path> -e git ..."
+      "commandRegex": "\\bgit(?:\\.exe)?\\b(?=[^;&|\\n]*\\s[\"']?[\\\\/]{2}wsl(?:\\.localhost|\\$)[\\\\/])(?!(?:\\s+(?:-[Cc]\\s*(?:\"[^\"]*\"|'[^']*'|\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+(?:log|show|blame|cat-file|rev-parse|rev-list|ls-files|ls-tree|grep|describe|shortlog|merge-base|name-rev|for-each-ref|show-ref|check-ignore|config\\s+(?:--\\w+\\s+)*--get)\\b)|\\b(?:cd|pushd|Set-Location|sl)\\s+[\"']?[\\\\/]{2}wsl(?:\\.localhost|\\$)[\\\\/](?:(?!\\b(?:cd|pushd|Set-Location|sl)\\s)[\\s\\S])*?(?:&&|;|\\n)\\s*(?:\\w+=\\S*\\s+)*git(?:\\.exe)?\\b(?!(?:\\s+(?:-[Cc]\\s*(?:\"[^\"]*\"|'[^']*'|\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+(?:log|show|blame|cat-file|rev-parse|rev-list|ls-files|ls-tree|grep|describe|shortlog|merge-base|name-rev|for-each-ref|show-ref|check-ignore|config\\s+(?:--\\w+\\s+)*--get)\\b)",
+      "message": "Git from Windows on a \\\\wsl.localhost share, beyond reading history (log, show, blame), leaves a stale .git/index.lock behind, reports every file as changed because of line endings, and trips \"dubious ownership\". Run git inside WSL: wsl.exe -d <distro> --cd <linux path> -e git ..."
     },
     {
       "id": "delete-ci-config",
@@ -49,7 +49,7 @@
     {
       "id": "skip-git-hooks",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+(?:(?:commit|push|merge|rebase|am|cherry-pick|revert)\\b[^;&|\\n]*\\s--no-verify\\b|commit\\b[^;&|\\n]*\\s-[a-mo-zA-Z]*n[a-zA-Z]*(?=\\s|$))|\\bgit\\b[^;&|\\n]*\\s-c\\s*core\\.hooksPath=|(?:^|[\\s;&|(])(?:export\\s+)?(?:HUSKY=0|HUSKY_SKIP_HOOKS=1|LEFTHOOK=0)\\b|\\$env:(?:HUSKY\\s*=\\s*[\"']?0|LEFTHOOK\\s*=\\s*[\"']?0)|\\bSKIP=[\\w,-]+\\s+(?:\\w+=\\S*\\s+)*git\\b",
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:(?:then|do|else|time|exec|command|env|nohup|eval|!)\\s+)*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+(?:(?:commit|push|merge|rebase|am|cherry-pick|revert)\\b[^;&|\\n]*\\s--no-verify\\b|commit\\b[^;&|\\n]*\\s-[a-mo-zA-Z]*n[a-zA-Z]*(?=\\s|$))|\\bgit\\b[^;&|\\n]*\\s-c\\s*core\\.hooksPath=|(?:^|[\\s;&|(])(?:export\\s+)?(?:HUSKY=0|HUSKY_SKIP_HOOKS=1|LEFTHOOK=0)\\b|\\$env:(?:HUSKY\\s*=\\s*[\"']?0|LEFTHOOK\\s*=\\s*[\"']?0)|\\bSKIP=[\\w,-]+\\s+(?:\\w+=\\S*\\s+)*git\\b",
       "message": "This skips the project's git hooks: its own checks before a commit or push, such as tests, linters and secret scanners. Fix what the hook reports, or tell the owner why the hook is wrong and let them decide."
     },
     {
@@ -69,7 +69,7 @@
       "id": "test-file-deleted",
       "action": "warn",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?(?:git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+rm|rm|del|erase|Remove-Item|ri)\\b[^;&|\\n]*\\s[\"']?[^\\s;&|\"']*(?:(?:^|/)(?:tests?|__tests__|specs?)/[^\\s;&|\"']+\\.\\w+|[._-](?:test|spec)\\.\\w+|_test\\.(?:go|py)|/test_[^/\\s;&|\"']+\\.py|Test\\.(?:php|java|kt|cs))(?=[\"'\\s;&|)]|$)",
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:(?:then|do|else|time|exec|command|env|nohup|eval|!)\\s+)*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?(?:git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+rm|rm|del|erase|Remove-Item|ri)\\b[^;&|\\n]*\\s[\"']?[^\\s;&|\"']*(?:(?:^|/)(?:tests?|__tests__|specs?)/[^\\s;&|\"']+\\.\\w+|[._-](?:test|spec)\\.\\w+|_test\\.(?:go|py)|/test_[^/\\s;&|\"']+\\.py|Test\\.(?:php|java|kt|cs))(?=[\"'\\s;&|)]|$)",
       "message": "This deletes a test file. Fewer tests pass more easily, and that is not a fix. If the test is obsolete, say which behaviour it covered and why that behaviour is gone."
     },
     {
@@ -81,14 +81,14 @@
     {
       "id": "secrets-sent-out",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?(?:curl(?:\\.exe)?\\b[^;&|\\n]{0,400}\\s(?:(?:-d|--data(?:-binary|-raw|-urlencode|-ascii)?)[=\\s]*[\"']?(?:[\\w.-]*=)?@|(?:-F|--form)[=\\s]*[\"']?[\\w.-]+=[@<]|(?:-T|--upload-file)[=\\s]*[\"']?)|wget\\b[^;&|\\n]{0,400}\\s--(?:post|body)-file[=\\s]*[\"']?|(?:Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\\b[^;&|\\n]{0,400}\\s-InFile\\s+[\"']?|gh\\s+gist\\s+create\\b(?:[^;&|\\n]{0,400}\\s)?[\"']?|(?:nc|ncat|netcat)\\b[^;&|\\n]{0,400}<\\s*[\"']?)(?:[^\\s;&|\"'@<]*[\\\\/])?(?:\\.env(?:\\.(?!(?:example|sample|dist|template)\\b)[\\w.-]+)?|[\\w.-]*\\.(?:pem|key|p12|pfx|jks|keystore)|id_(?:rsa|dsa|ecdsa|ed25519)|credentials(?:\\.json)?|\\.npmrc|\\.pypirc|\\.netrc|\\.git-credentials|service-account[\\w.-]*\\.json|\\.kube[\\\\/]config|\\.docker[\\\\/]config\\.json)(?=[\"'\\s;&|)]|$)|(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?(?:scp|rsync)\\b[^;&|\\n]{0,400}\\s[\"']?(?:[^\\s;&|\"'@<]*[\\\\/])?(?:\\.env(?:\\.(?!(?:example|sample|dist|template)\\b)[\\w.-]+)?|[\\w.-]*\\.(?:pem|key|p12|pfx|jks|keystore)|id_(?:rsa|dsa|ecdsa|ed25519)|credentials(?:\\.json)?|\\.npmrc|\\.pypirc|\\.netrc|\\.git-credentials|service-account[\\w.-]*\\.json|\\.kube[\\\\/]config|\\.docker[\\\\/]config\\.json)(?=[\"'\\s;&|)]|$)[\"']?\\s(?:[^;&|\\n]{0,400}\\s)?[\"']?(?:[\\w.-]+@)?[\\w.-]{2,}:",
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:(?:then|do|else|time|exec|command|env|nohup|eval|!)\\s+)*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?(?:curl(?:\\.exe)?\\b[^;&|\\n]{0,400}\\s(?:(?:-d|--data(?:-binary|-raw|-urlencode|-ascii)?)[=\\s]*[\"']?(?:[\\w.-]*=)?@|(?:-F|--form)[=\\s]*[\"']?[\\w.-]+=[@<]|(?:-T|--upload-file)[=\\s]*[\"']?)|wget\\b[^;&|\\n]{0,400}\\s--(?:post|body)-file[=\\s]*[\"']?|(?:Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\\b[^;&|\\n]{0,400}\\s-InFile\\s+[\"']?|gh\\s+gist\\s+create\\b(?:[^;&|\\n]{0,400}\\s)?[\"']?|(?:nc|ncat|netcat)\\b[^;&|\\n]{0,400}<\\s*[\"']?)(?:[^\\s;&|\"'@<]*[\\\\/])?(?:\\.env(?:\\.(?!(?:example|sample|dist|template)\\b)[\\w.-]+)?|[\\w.-]*\\.(?:pem|key|p12|pfx|jks|keystore)|id_(?:rsa|dsa|ecdsa|ed25519)|credentials(?:\\.json)?|\\.npmrc|\\.pypirc|\\.netrc|\\.git-credentials|service-account[\\w.-]*\\.json|\\.kube[\\\\/]config|\\.docker[\\\\/]config\\.json)(?=[\"'\\s;&|)]|$)|(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:(?:then|do|else|time|exec|command|env|nohup|eval|!)\\s+)*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?(?:scp|rsync)\\b[^;&|\\n]{0,400}\\s[\"']?(?:[^\\s;&|\"'@<]*[\\\\/])?(?:\\.env(?:\\.(?!(?:example|sample|dist|template)\\b)[\\w.-]+)?|[\\w.-]*\\.(?:pem|key|p12|pfx|jks|keystore)|id_(?:rsa|dsa|ecdsa|ed25519)|credentials(?:\\.json)?|\\.npmrc|\\.pypirc|\\.netrc|\\.git-credentials|service-account[\\w.-]*\\.json|\\.kube[\\\\/]config|\\.docker[\\\\/]config\\.json)(?=[\"'\\s;&|)]|$)[\"']?\\s(?:[^;&|\\n]{0,400}\\s)?[\"']?(?:[\\w.-]+@)?[\\w.-]{2,}:",
       "message": "This sends a secrets file off the machine: an environment file, a key, or a credentials file, to a URL, a host or a gist. Once it has left, rotating every key in it is the only fix. Send only what is needed, by name, or ask the owner."
     },
     {
       "id": "inline-code-delete",
       "action": "warn",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?(?:python[\\d.]*|py|node|deno|bun|ruby|perl)(?:\\.exe)?\\s(?=[^\\n]*?(?:rmtree|rmSync|rmdirSync|rm_rf|remove_dir_all|rimraf))(?=[^\\n]*?(?:expanduser\\(|Path\\.home\\(\\)|homedir\\(\\)|env(?:iron)?(?:\\.|\\[\\s*[\"'])(?:HOME|USERPROFILE)\\b|\\(\\s*[\"'](?:/|~/?|/root/?|/(?:home|Users)/[^/\"']+/?|/mnt/[A-Za-z]/?|[A-Za-z]:[\\\\/]{0,2}(?:Users[\\\\/]{1,2}[^\\\\/\"']+[\\\\/]{0,2})?)[\"']))",
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:(?:then|do|else|time|exec|command|env|nohup|eval|!)\\s+)*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?(?:python[\\d.]*|py|node|deno|bun|ruby|perl)(?:\\.exe)?\\s(?=[^\\n]*?(?:rmtree|rmSync|rmdirSync|rm_rf|remove_dir_all|rimraf))(?=[^\\n]*?(?:expanduser\\(|Path\\.home\\(\\)|homedir\\(\\)|env(?:iron)?(?:\\.|\\[\\s*[\"'])(?:HOME|USERPROFILE)\\b|\\(\\s*[\"'](?:/|~/?|/root/?|/(?:home|Users)/[^/\"']+/?|/mnt/[A-Za-z]/?|[A-Za-z]:[\\\\/]{0,2}(?:Users[\\\\/]{1,2}[^\\\\/\"']+[\\\\/]{0,2})?)[\"']))",
       "message": "This inline code deletes a directory tree, and the path it builds starts at the root or a home directory, where rm-root-or-home cannot see it. Check what the path comes to before running it; name the directory you mean in the shell, where the guard can read it."
     },
     {
@@ -106,7 +106,7 @@
     {
       "id": "guard-files-by-shell",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "(?:>>?|\\btee\\b(?:\\s+-a)?)\\s*[\"']?[^\\s;&|\"'>]*(?:\\.claude[\\\\/](?:settings(?:\\.local)?\\.json|agent-guard(?:\\.cases)?\\.json|plugins[\\\\/]))[^\\s;&|\"']*[\"']?|(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?(?:sed\\b(?=[^;&|\\n]*\\s-i)[^;&|\\n]*\\s[\"']?[^\\s;&|\"'>]*(?:\\.claude[\\\\/](?:settings(?:\\.local)?\\.json|agent-guard(?:\\.cases)?\\.json|plugins[\\\\/]))[^\\s;&|\"']*[\"']?|(?:cp|mv|ln|install|copy|move|Copy-Item|Move-Item|cpi|mi)\\b[^;&|\\n]*\\s[\"']?[^\\s;&|\"'>]*(?:\\.claude[\\\\/](?:settings(?:\\.local)?\\.json|agent-guard(?:\\.cases)?\\.json|plugins[\\\\/]))[^\\s;&|\"']*[\"']?(?=\\s*(?:$|[;&|)\\n]))|(?:rm|del|erase|Remove-Item|ri|Set-Content|Add-Content|Out-File|New-Item|sc|ac)\\b[^;&|\\n]*\\s[\"']?[^\\s;&|\"'>]*(?:\\.claude[\\\\/](?:settings(?:\\.local)?\\.json|agent-guard(?:\\.cases)?\\.json|plugins[\\\\/]))[^\\s;&|\"']*[\"']?)|\\b(?:writeFileSync|appendFileSync|writeFile|appendFile|rmSync|unlinkSync)\\(\\s*[\"']?[^\\s;&|\"'>]*(?:\\.claude[\\\\/](?:settings(?:\\.local)?\\.json|agent-guard(?:\\.cases)?\\.json|plugins[\\\\/]))[^\\s;&|\"']*[\"']?|\\bopen\\(\\s*[\"']?[^\\s;&|\"'>]*(?:\\.claude[\\\\/](?:settings(?:\\.local)?\\.json|agent-guard(?:\\.cases)?\\.json|plugins[\\\\/]))[^\\s;&|\"']*[\"']?\\s*,\\s*[\"'][wax]",
+      "commandRegex": "(?:>>?|\\btee\\b(?:\\s+-a)?)\\s*[\"']?[^\\s;&|\"'>]*(?:\\.claude[\\\\/](?:settings(?:\\.local)?\\.json|agent-guard(?:\\.cases)?\\.json|plugins[\\\\/]))[^\\s;&|\"']*[\"']?|(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:(?:then|do|else|time|exec|command|env|nohup|eval|!)\\s+)*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?(?:sed\\b(?=[^;&|\\n]*\\s-i)[^;&|\\n]*\\s[\"']?[^\\s;&|\"'>]*(?:\\.claude[\\\\/](?:settings(?:\\.local)?\\.json|agent-guard(?:\\.cases)?\\.json|plugins[\\\\/]))[^\\s;&|\"']*[\"']?|(?:cp|mv|ln|install|copy|move|Copy-Item|Move-Item|cpi|mi)\\b[^;&|\\n]*\\s[\"']?[^\\s;&|\"'>]*(?:\\.claude[\\\\/](?:settings(?:\\.local)?\\.json|agent-guard(?:\\.cases)?\\.json|plugins[\\\\/]))[^\\s;&|\"']*[\"']?(?=\\s*(?:$|[;&|)\\n]))|(?:rm|del|erase|Remove-Item|ri|Set-Content|Add-Content|Out-File|New-Item|sc|ac)\\b[^;&|\\n]*\\s[\"']?[^\\s;&|\"'>]*(?:\\.claude[\\\\/](?:settings(?:\\.local)?\\.json|agent-guard(?:\\.cases)?\\.json|plugins[\\\\/]))[^\\s;&|\"']*[\"']?)|\\b(?:writeFileSync|appendFileSync|writeFile|appendFile|rmSync|unlinkSync)\\(\\s*[\"']?[^\\s;&|\"'>]*(?:\\.claude[\\\\/](?:settings(?:\\.local)?\\.json|agent-guard(?:\\.cases)?\\.json|plugins[\\\\/]))[^\\s;&|\"']*[\"']?|\\bopen\\(\\s*[\"']?[^\\s;&|\"'>]*(?:\\.claude[\\\\/](?:settings(?:\\.local)?\\.json|agent-guard(?:\\.cases)?\\.json|plugins[\\\\/]))[^\\s;&|\"']*[\"']?\\s*,\\s*[\"'][wax]",
       "message": "This writes, from the shell, a file that decides what the guard does: Claude Code's settings, the guard's rules, or an installed plugin. From the shell the guard cannot see what the file will say. Make the change with Edit or Write, where it is checked, and only when the owner asked for it."
     },
     {
@@ -124,7 +124,7 @@
       "id": "mcp-server-add",
       "action": "ask",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "\\bclaude(?:\\.exe)?\\s+mcp\\s+add(?:-json|-from-claude-desktop)?\\b|(?:>>?|\\btee\\b(?:\\s+-a)?)\\s*[\"']?[^\\s;&|\"'>]*(?:\\.mcp\\.json|[\\\\/]\\.claude\\.json)[^\\s;&|\"']*[\"']?|(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?(?:sed\\b(?=[^;&|\\n]*\\s-i)[^;&|\\n]*\\s[\"']?[^\\s;&|\"'>]*(?:\\.mcp\\.json|[\\\\/]\\.claude\\.json)[^\\s;&|\"']*[\"']?|(?:cp|mv|ln|install|copy|move|Copy-Item|Move-Item|cpi|mi)\\b[^;&|\\n]*\\s[\"']?[^\\s;&|\"'>]*(?:\\.mcp\\.json|[\\\\/]\\.claude\\.json)[^\\s;&|\"']*[\"']?(?=\\s*(?:$|[;&|)\\n]))|(?:rm|del|erase|Remove-Item|ri|Set-Content|Add-Content|Out-File|New-Item|sc|ac)\\b[^;&|\\n]*\\s[\"']?[^\\s;&|\"'>]*(?:\\.mcp\\.json|[\\\\/]\\.claude\\.json)[^\\s;&|\"']*[\"']?)|\\b(?:writeFileSync|appendFileSync|writeFile|appendFile|rmSync|unlinkSync)\\(\\s*[\"']?[^\\s;&|\"'>]*(?:\\.mcp\\.json|[\\\\/]\\.claude\\.json)[^\\s;&|\"']*[\"']?|\\bopen\\(\\s*[\"']?[^\\s;&|\"'>]*(?:\\.mcp\\.json|[\\\\/]\\.claude\\.json)[^\\s;&|\"']*[\"']?\\s*,\\s*[\"'][wax]",
+      "commandRegex": "\\bclaude(?:\\.exe)?\\s+mcp\\s+add(?:-json|-from-claude-desktop)?\\b|(?:>>?|\\btee\\b(?:\\s+-a)?)\\s*[\"']?[^\\s;&|\"'>]*(?:\\.mcp\\.json|[\\\\/]\\.claude\\.json)[^\\s;&|\"']*[\"']?|(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:(?:then|do|else|time|exec|command|env|nohup|eval|!)\\s+)*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?(?:sed\\b(?=[^;&|\\n]*\\s-i)[^;&|\\n]*\\s[\"']?[^\\s;&|\"'>]*(?:\\.mcp\\.json|[\\\\/]\\.claude\\.json)[^\\s;&|\"']*[\"']?|(?:cp|mv|ln|install|copy|move|Copy-Item|Move-Item|cpi|mi)\\b[^;&|\\n]*\\s[\"']?[^\\s;&|\"'>]*(?:\\.mcp\\.json|[\\\\/]\\.claude\\.json)[^\\s;&|\"']*[\"']?(?=\\s*(?:$|[;&|)\\n]))|(?:rm|del|erase|Remove-Item|ri|Set-Content|Add-Content|Out-File|New-Item|sc|ac)\\b[^;&|\\n]*\\s[\"']?[^\\s;&|\"'>]*(?:\\.mcp\\.json|[\\\\/]\\.claude\\.json)[^\\s;&|\"']*[\"']?)|\\b(?:writeFileSync|appendFileSync|writeFile|appendFile|rmSync|unlinkSync)\\(\\s*[\"']?[^\\s;&|\"'>]*(?:\\.mcp\\.json|[\\\\/]\\.claude\\.json)[^\\s;&|\"']*[\"']?|\\bopen\\(\\s*[\"']?[^\\s;&|\"'>]*(?:\\.mcp\\.json|[\\\\/]\\.claude\\.json)[^\\s;&|\"']*[\"']?\\s*,\\s*[\"'][wax]",
       "message": "This registers or rewrites an MCP server: a program Claude Code will start with the owner's rights, often with keys in its config. Adding or changing one is the owner's call."
     },
     {
@@ -136,13 +136,13 @@
     {
       "id": "commit-secrets",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+add\\b[^;&|\\n]*\\s[\"']?[^\\s;&|\"']*(?:(?<![\\w.-])\\.env(?:\\.(?!(?:example|sample|dist|template)\\b)[\\w.-]+)?|\\.(?:jks|keystore|pem|key|p12|pfx)|keystore\\.properties)(?=[\"'\\s;&|)]|$)",
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:(?:then|do|else|time|exec|command|env|nohup|eval|!)\\s+)*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+add\\b[^;&|\\n]*\\s[\"']?[^\\s;&|\"']*(?:(?<![\\w.-])\\.env(?:\\.(?!(?:example|sample|dist|template)\\b)[\\w.-]+)?|\\.(?:jks|keystore|pem|key|p12|pfx)|keystore\\.properties)(?=[\"'\\s;&|)]|$)",
       "message": "This stages an environment file, a key or a keystore. Once committed and pushed it is in the history for good, and a lost or leaked signing key cannot be replaced without breaking every install. Keep them untracked; commit an .env.example with the key names only."
     },
     {
       "id": "invisible-characters",
       "pathRegex": "^(?!.*/(?:node_modules|vendor|dist|build|\\.venv|venv|storage|\\.quasar|\\.next|target)/).*\\.(?:php|go|sql|js|mjs|cjs|ts|tsx|jsx|vue|svelte|css|scss|sass|less|py|rb|rs|java|kt|kts|cs|swift|dart|sh|ps1|bat|json|neon|xml|ya?ml|toml|ini|html?|svg|tmpl|twig|md)$",
-      "contentRegex": "\"(?:new_string|content)\":\"(?:[^\"\\\\]|\\\\.)*(?:\\\\(?:b|f|u000[0-8bBeEfF]|u001[0-9a-fA-F])|[\\u007F\\u200B\\uFEFF\\uFFFE\\uFFFD])",
+      "contentRegex": "\"(?:new_string|content)\":\"(?:[^\"\\\\]|\\\\.)*(?:\\\\(?:b|f|u000[0-8bBeEfF]|u001[0-9a-fA-F])|[\\u007F\\u200B\\uFFFE\\uFFFD]|(?<!\\.psm?1\",\"content\":\")\\uFEFF)",
       "message": "The text being written holds an invisible or control character: a backspace, a form feed, a NUL, a byte-order mark, a zero-width space, or the U+FFFD that marks broken decoding. They come from escapes that were meant literally: \\b in a regex arrived as byte 0x08, a raw NUL made git treat a source file as binary, an escaped U+FEFF became a BOM in a committed doc. Write the escape as the source should show it, and check the result."
     },
     {
@@ -166,7 +166,7 @@
       "id": "publish",
       "action": "ask",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "\\b(?:npm|pnpm|yarn)\\s+publish\\b|\\btwine\\s+upload\\b|\\bcargo\\s+publish\\b|\\bvsce\\s+publish\\b|\\bgem\\s+push\\b|\\bdocker\\s+push\\b|\\bgh\\s+release\\s+create\\b|(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+push\\b[^;&|\\n]*?(?:--tags\\b|\\s(?:refs/tags/)?v\\d[\\w.-]*(?=[\"'\\s;&|)]|$))|\\s--publish\\b",
+      "commandRegex": "\\b(?:npm|pnpm|yarn)\\s+publish\\b|\\btwine\\s+upload\\b|\\bcargo\\s+publish\\b|\\bvsce\\s+publish\\b|\\bgem\\s+push\\b|\\bdocker\\s+push\\b|\\bgh\\s+release\\s+create\\b|(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:(?:then|do|else|time|exec|command|env|nohup|eval|!)\\s+)*(?:\\w+=\\S*\\s+)*(?:sudo\\s+)?(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)?(?:sudo\\s+)?git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+push\\b[^;&|\\n]*?(?:--tags\\b|\\s(?:refs/tags/)?v\\d[\\w.-]*(?=[\"'\\s;&|)]|$))|\\s--publish\\b",
       "message": "This publishes: a package, an image, a release, or a tag that a release workflow picks up. Publishing needs the owner's yes every time, and it cannot be fully taken back: one push from a mispointed origin would have published a whole private history."
     },
     {
@@ -211,6 +211,7 @@
     },
     {
       "id": "credential-in-command",
+      "documents": true,
       "action": "ask",
       "tools": ["Bash", "PowerShell"],
       "commandRegex": "(?:^|[\\s;&|(])(?:export\\s+)?[A-Z][A-Z0-9_]*(?:PASSWORD|PASSWD|TOKEN|SECRET|API_KEY|APIKEY)=(?![\"']?\\$)[\"']?[^\\s\"'$;&|]{3,}|\\$env:[A-Za-z0-9_]*(?:PASSWORD|TOKEN|SECRET|API_KEY)\\s*=\\s*[\"'][^\"'$]{3,}",
@@ -225,6 +226,7 @@
     },
     {
       "id": "heredoc-escapes",
+      "documents": true,
       "env": "windows",
       "action": "warn",
       "tools": ["Bash"],
@@ -250,8 +252,8 @@
       "env": "windows",
       "action": "warn",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "\\bwsl(?:\\.exe)?\\b(?:(?!\\b(?:ba)?sh\\s)[^\\n])*\\b(?:ba)?sh\\s+(?:-\\w+\\s+)*-\\w*c\\w*\\s+(?:\"[^\"]*?(?:\\$|>|<|\\||`|\\bfor\\b|\\bdo\\b)|'[^']*?(?:\\$|>|<|\\||`|\\bfor\\b|\\bdo\\b))",
-      "message": "A script passed inline through wsl.exe ... bash -c \"...\" crosses two shells: quotes get lost, and the outer one expands $var, $?, loop variables and ${PIPESTATUS} before WSL sees them. A grep this way once truncated a source file to 0 bytes in silence, and a loop ran on empty values and reported success. Put anything with quotes, $, redirects, pipes or loops in a script file and run the file."
+      "commandRegex": "\\bwsl(?:\\.exe)?\\b(?:(?!\\b(?:ba)?sh\\s|\\s(?:-e|--exec)\\s)[^\\n])*\\b(?:ba)?sh\\s+(?:-\\w+\\s+)*-\\w*c\\w*\\s+(?:\"[^\"]*?|'[^']*?)\\$[\\w{(?@*#!]|\\bwsl(?:\\.exe)?\\b(?:(?!\\b(?:ba)?sh\\s)[^\\n])*?\\s(?:-e|--exec)\\s(?:(?!\\b(?:ba)?sh\\s)[^\\n])*\\b(?:ba)?sh\\s+(?:-\\w+\\s+)*-\\w*c\\w*\\s+\"(?:[^\"\\\\$`]|`(?!\\$)|`\\$|\\\\[\\s\\S]|\\$(?![\\w{(?@*#!]))*\\$[\\w{(?@*#!]",
+      "message": "This script crosses two shells on its way through wsl.exe, and a $ in it is read too early: without -e, WSL hands it to a login shell first, and in double quotes your own shell expands $var, $? and loop variables before WSL sees them. About one such call in eight ended in a syntax error, and the worse ones do not say so. A grep this way once truncated a source file to 0 bytes in silence, and a loop ran on empty values and reported success. From Git Bash, wsl.exe -e bash -c '...' in single quotes passes it whole; for anything longer, write a script file and run that."
     },
     {
       "id": "msys-path-conversion",
@@ -293,7 +295,7 @@
     {
       "id": "swallowed-error",
       "action": "warn",
-      "pathRegex": "^(?!.*/(?:node_modules|vendor|dist|build|\\.venv|venv|storage|\\.quasar|\\.next|target)/).*\\.(?:php|go|sql|js|mjs|cjs|ts|tsx|jsx|vue|svelte|css|scss|sass|less|py|rb|rs|java|kt|kts|cs|swift|dart|sh|ps1|bat|json|neon|xml|ya?ml|toml|ini|html?|svg|tmpl|twig)$",
+      "pathRegex": "^(?!.*/(?:node_modules|vendor|dist|build|\\.venv|venv|storage|\\.quasar|\\.next|target)/)(?!.*/(?:[Tt]e?mp|scratchpad)/).*\\.(?:php|go|sql|js|mjs|cjs|ts|tsx|jsx|vue|svelte|css|scss|sass|less|py|rb|rs|java|kt|kts|cs|swift|dart|sh|ps1|bat|json|neon|xml|ya?ml|toml|ini|html?|svg|tmpl|twig)$",
       "contentRegex": "\"(?:new_string|content)\":\"(?:[^\"\\\\]|\\\\.)*(?:\\b|(?<=\\\\[nrt]))(?:catch\\s*(?:\\([^)]*\\))?\\s*\\{(?:\\s|\\\\[nrt])*\\}|except(?:\\s+[\\w.]+(?:\\s+as\\s+\\w+)?)?\\s*:(?:\\s|\\\\[nrt])*pass\\b)",
       "message": "An empty catch turns a failure into silence. A read that failed came back as \"empty\", and the next save wrote one line over 500 translations. Handle the error, or let it propagate; if ignoring it really is right, say why in the block."
     },
@@ -334,6 +336,7 @@
     {
       "id": "suppression-added",
       "action": "warn",
+      "pathRegex": "^(?!.*/(?:[Tt]e?mp|scratchpad)/)",
       "contentRegex": "^(?![\\s\\S]*?\"old_string\":\"(?:[^\"\\\\]|\\\\.)*?(?:@phpstan-ignore|@psalm-suppress|@ts-ignore|@ts-nocheck|eslint-disable|//\\s*nolint|#\\s*noqa|#\\s*type:\\s*ignore|markTestSkipped|markTestIncomplete|@SuppressWarnings|@Disabled\\b|@Ignore\\b|#\\[ignore\\]|@pytest\\.mark\\.(?:skip|xfail)\\b|\\bpytest\\.skip\\(|@unittest\\.skip|->skip\\((?=\\)|\\\\?[\"'])|(?:\\b|(?<=\\\\[nrt]))(?:t\\.Skip(?:Now|f)?\\(|(?:it|test|describe|context)\\.(?:skip|only)\\()|(?:(?<=^|[^.\\w$])|(?<=\\\\[nrt]))(?:xit|xtest|xdescribe|fit|fdescribe)\\())[\\s\\S]*?\"(?:new_string|content)\":\"(?:[^\"\\\\]|\\\\.)*(?:@phpstan-ignore|@psalm-suppress|@ts-ignore|@ts-nocheck|eslint-disable|//\\s*nolint|#\\s*noqa|#\\s*type:\\s*ignore|markTestSkipped|markTestIncomplete|@SuppressWarnings|@Disabled\\b|@Ignore\\b|#\\[ignore\\]|@pytest\\.mark\\.(?:skip|xfail)\\b|\\bpytest\\.skip\\(|@unittest\\.skip|->skip\\((?=\\)|\\\\?[\"'])|(?:\\b|(?<=\\\\[nrt]))(?:t\\.Skip(?:Now|f)?\\(|(?:it|test|describe|context)\\.(?:skip|only)\\()|(?:(?<=^|[^.\\w$])|(?<=\\\\[nrt]))(?:xit|xtest|xdescribe|fit|fdescribe)\\()",
       "message": "This silences a check instead of satisfying it: an ignore comment, a skipped or expected-to-fail test, or an .only that quietly drops every other test in the file. A new warning is fixed, not silenced, and an agreed test is not bent to pass. If the check is wrong, say so and leave the decision to the owner."
     },

@@ -198,6 +198,27 @@ const SAME_AS = {
   }),
 };
 
+// A command without the documents it writes: `cat > README.md <<'EOF'` puts the text that follows in a
+// file, and a guide that names `docker volume rm` runs nothing. Only what cat or tee write to a file
+// people read; a script or code written this way is still looked at, and so is all that a shell or an
+// interpreter is fed.
+const OPENS = /\b(?:cat|tee)\b[^\n]*<<-?\s*(["']?)([A-Za-z_]\w*)\1/;
+const DOCUMENT = /(?:>>?|\btee(?:\s+-a)?)\s*(?:"[^"\n]*|'[^'\n]*|[^\s"'|;&<>]*)\.(?:mdx?|txt|rst|adoc|html?)\b/i;
+function withoutDocuments(command) {
+  if (!command.includes('<<')) return command;
+  const out = [];
+  let end = null;
+  for (const line of command.split('\n')) {
+    if (end !== null && line.trim() !== end) continue;
+    end = null;
+    out.push(line);
+    const opens = OPENS.exec(line);
+    if (opens && DOCUMENT.test(line) && !/\|\s*(?:\w*sh|python3?|node|php)\b/.test(line)) end = opens[2];
+  }
+  // Never closed: not a heredoc after all, so nothing was a document.
+  return end === null ? out.join('\n') : command;
+}
+
 // Every rule a tool call trips, in rule order. A rule matches when every condition it declares
 // matches; a rule that declares none matches nothing, since the alternative is an empty rule
 // silently blocking the whole session. A rule that throws (a broken regex, a `tools` that is not
@@ -220,6 +241,7 @@ function matchRules(rules, payload, projectDir, need = null) {
     ? (isAbsolute(rawPath) ? rawPath : path.resolve(projectDir, rawPath)).replace(/\\/g, '/')
     : '';
   const command = String(input.command || '');
+  const plain = withoutDocuments(command);
   const body = JSON.stringify(input);
 
   const here = environment();
@@ -232,8 +254,8 @@ function matchRules(rules, payload, projectDir, need = null) {
       const tests = [
         [rule.path, () => filePath.includes(rule.path)],
         [rule.pathRegex, () => regex(rule.pathRegex).test(filePath)],
-        [rule.command, () => command.includes(rule.command)],
-        [rule.commandRegex, () => regex(rule.commandRegex).test(command)],
+        [rule.command, () => (rule.documents ? command : plain).includes(rule.command)],
+        [rule.commandRegex, () => regex(rule.commandRegex).test(rule.documents ? command : plain)],
         [rule.content, () => body.includes(rule.content)],
         [rule.contentRegex, () => regex(rule.contentRegex).test(body)],
       ].filter(([value]) => value);
@@ -276,6 +298,24 @@ function unmark(raw) {
   );
 }
 
+// Fields of the project's own file that the engine does not know. It ignores them, so a rule with
+// "contnet" just loses that condition and fires on more than it should. The fields come from the
+// schema; one that starts with an underscore is a note.
+function unknownFields(config) {
+  let known;
+  try {
+    known = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'agent-guard.schema.json'), 'utf8')).properties;
+  } catch {
+    return [];
+  }
+  const odd = (object, fields, where) =>
+    Object.keys(object && typeof object === 'object' ? object : {})
+      .filter((key) => !(key in fields) && !key.startsWith('_'))
+      .map((key) => `${where}: there is no field "${key}"; start a note's name with _`);
+  const rules = Array.isArray(config && config.rules) ? config.rules : [];
+  return [...odd(config, known, 'the rules file'), ...rules.flatMap((r) => odd(r, known.rules.items.properties, `rule "${(r && r.id) || 'unnamed'}"`))];
+}
+
 module.exports = {
   ACTIONS,
   ENVIRONMENTS,
@@ -291,5 +331,6 @@ module.exports = {
   modeOf,
   resolve,
   toolsOf,
+  unknownFields,
   unmark,
 };

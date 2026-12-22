@@ -21,7 +21,7 @@
 const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { ENVIRONMENTS, PRESETS_DIR, actionOf, environment, envsOf, findConfig, resolve, toolsOf, unmark } = require('./rules');
+const { ENVIRONMENTS, PRESETS_DIR, actionOf, environment, envsOf, findConfig, resolve, toolsOf, unknownFields, unmark } = require('./rules');
 const skills = require('./skills');
 
 const GUARD = path.join(__dirname, 'guard.js');
@@ -74,20 +74,7 @@ console.log(
     '\n'
 );
 
-// A mistyped field is not an error to the engine, which does not know it: a rule with "contnet" just
-// loses that condition and fires on more than it should. The fields come from the schema; one that
-// starts with an underscore is a note.
-const SCHEMA = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'agent-guard.schema.json'), 'utf8'));
-function unknownFields(object, known, where) {
-  for (const key of Object.keys(object || {})) {
-    if (!(key in known) && !key.startsWith('_')) problems.push(`${where}: there is no field "${key}"; start a note's name with _`);
-  }
-}
-unknownFields(found.config, SCHEMA.properties, own);
-for (const rule of Array.isArray(found.config.rules) ? found.config.rules : []) {
-  unknownFields(rule, SCHEMA.properties.rules.items.properties, `rule "${(rule && rule.id) || 'unnamed'}"`);
-}
-
+problems.push(...unknownFields(found.config));
 for (const problem of problems) console.log(`  PROBLEM    ${problem}`);
 if (problems.length) console.log('');
 
@@ -341,7 +328,10 @@ rules.forEach((rule, i) => {
     );
     let worst = 0;
     for (const input of stressInputs(seeds)) {
-      worst = Math.max(worst, millis(rule[key], input));
+      let took = millis(rule[key], input);
+      // A slow pattern is slow every time; a loaded machine is not. The best of three decides.
+      for (let again = 0; again < 2 && took > SLOW_MS; again++) took = Math.min(took, millis(rule[key], input));
+      worst = Math.max(worst, took);
       if (worst > SLOW_MS) break; // one runaway input is the finding; the rest would only wait
     }
     if (worst > SLOW_MS) {

@@ -17,7 +17,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { environment, envsOf, findConfig, modeOf, resolve } = require('./rules');
+const { environment, envsOf, findConfig, modeOf, resolve, unknownFields } = require('./rules');
 
 const NAME = 'agent-guard';
 const ROOT = path.join(__dirname, '..');
@@ -100,8 +100,8 @@ const olderThan = (a, b) => {
 function missingScripts(root) {
   const { json } = readJson(path.join(root, 'hooks', 'hooks.json'));
   if (!json || !json.hooks) return null;
-  const commands = Object.values(json.hooks).flat().flatMap((h) => h.hooks || []).map((h) => h.command || '');
-  return [...new Set(commands.map((c) => (/\$\{CLAUDE_PLUGIN_ROOT\}[\\/]([^"']+)/.exec(c) || [])[1]).filter(Boolean))].filter(
+  const commands = Object.values(json.hooks).flat().flatMap((h) => h.hooks || []).map((h) => [h.command, ...(h.args || [])].join(' '));
+  return [...new Set(commands.map((c) => (/\$\{CLAUDE_PLUGIN_ROOT\}[\\/]([^"'\s]+)/.exec(c) || [])[1]).filter(Boolean))].filter(
     (rel) => !fs.existsSync(path.join(root, rel))
   );
 }
@@ -194,7 +194,9 @@ function diagnose({ projectDir, userDir, managed = managedDir(), live, env = pro
     speaks = here > 0;
     const others = rules.length - here;
     say(speaks ? 'ok' : 'fail', `${here} rule(s) in force on ${environment(env)}${presets.length ? `, from ${presets.join(', ')} and the project's own file` : ''}${others ? `; ${others} more are for another system` : ''}.`);
-    if (mode === 'observe') say('warn', 'Observe mode: the rules warn and nothing is refused. Take the "mode" line out to enforce them.');
+    if (mode === 'observe') say('warn', `Observe mode: the rules warn and nothing is refused. Take the "mode" line out of ${found.file} to enforce them.`);
+    // The guard does not know such a field, and a rule whose only condition is mistyped stops nothing.
+    unknownFields(found.config).forEach((p) => say('warn', p));
     [...problems, ...(problem ? [problem] : [])].forEach((p) => say('warn', p));
   }
   if (env.AGENT_GUARD_OFF === '1') {
@@ -204,7 +206,7 @@ function diagnose({ projectDir, userDir, managed = managedDir(), live, env = pro
 
   // 3. A second guard. Projects that had the engine before the plugin carry a copy of their own.
   for (const s of settings) {
-    const own = Object.values((s.json && s.json.hooks) || {}).flat().flatMap((h) => (h && h.hooks) || []).find((h) => /guard\.[cm]?js\b/.test(h.command || ''));
+    const own = Object.values((s.json && s.json.hooks) || {}).flat().flatMap((h) => (h && h.hooks) || []).map((h) => ({ command: [h.command, ...(h.args || [])].join(' ') })).find((h) => /guard\.[cm]?js\b/.test(h.command));
     if (!own) continue;
     say('warn', runs
       ? `${s.file} also runs a guard of its own (${own.command}). Both check every call, and the older one knows none of the newer rules.`

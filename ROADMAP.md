@@ -253,8 +253,13 @@ Released as 0.6.0 on 2026-12-22.
 - [x] **`init` and `migrate`**, as commands and as scripts. `/agent-guard:init` starts a rules file from a
   level and the add-ons the owner picks. `/agent-guard:migrate` works out what a project's own rules
   would look like on the presets, judged by the project's own cases rather than by names, and
-  changes nothing until the owner says so. Tried on read-only copies of four real projects: no
-  call came out weaker, and between one and two calls in each were left for the owner to decide.
+  changes nothing until the owner says so. The cases alone proved too little: one may speak for
+  half a rule. So it also makes up a call for every alternative in the rule's pattern, and keeps what
+  no preset is shown to hold. Tried on read-only copies of four real projects, most rules stay, and
+  each says which call a preset would have let through.
+- [x] **Tested against real work.** `tools/replay.js` puts the calls of past sessions to the rules. On
+  129,000 of them `standard` warned about 12.4%, most of it for nothing, and warns about 3.8% now
+  ([past sessions](docs/research/2026-12-22-past-sessions.md)).
 
 ## Bringing a project onto the plugin
 

@@ -4,6 +4,55 @@ What changed in each version of the agent-guard plugin, newest first. Rule ids, 
 preset names are a contract: a change to one is listed here, with what a project has to do about
 it. "Nothing to do" is said when that is the case.
 
+## Unreleased
+
+The rules were put to 129,000 calls from past sessions
+([what came of it](docs/research/2026-12-22-past-sessions.md)). Most of what follows is a false alarm
+less; warnings fell from 12.4% of all calls to 3.8%.
+
+### Fixed
+
+- **`migrate` could lose protection without a word.** It let a rule go when a preset stopped the calls
+  in the project's cases, and a case may speak for half a rule. Now it also makes up a call for
+  every alternative in the rule's own pattern, asks in every environment, and keeps what it cannot
+  show. It keeps the level a project is on, never brings in `study-only` unasked, and does not
+  write a proposal that is weaker than what was there. If you ran it in 0.6.0, compare with the
+  `*.before` files it left.
+- **A block may not have held on Windows without Git Bash.** Claude Code runs a hook's command line in
+  PowerShell there, which turns exit code 2 into 1. The hooks start `node` directly now, with no
+  shell, which needs Claude Code 2.1.139 or newer.
+- `init` leaves a `.gitignore` in UTF-16 alone and says so, says plainly what it could not write, and
+  tells the model to stop when there is a rules file already.
+- `doctor` points out a field the guard does not know.
+- A delete after `then`, `do` or `else` was not seen: `if true; then rm -rf ~; fi`. Nor was a quoted
+  home inside a quoted script: `bash -c 'rm -rf "$HOME"'`. Every version had both gaps. The first
+  is closed for every rule that looks for a command at its start: force pushes, `git clean`, wiped
+  databases.
+- `rm-root-or-home`, `rm-empty-variable` and `bulk-delete-root-or-home` read the arguments of a
+  command on over the end of its line, so `rm a.php` with a `cd /` two lines below was blocked. They
+  stop at the line now, unless it is continued, and at a comment.
+- `rm-empty-variable` lets a variable pass that the same command has set to a path.
+- `trap-deferred-delete` and `delete-in-script` let the usual `TMP=$(mktemp -d); trap 'rm -rf "$TMP"'
+  EXIT` pass, unless the variable is set again after the trap.
+- `curl-pipe-shell` no longer takes a `|` in a search pattern for a pipe.
+- `git-on-wsl-share` lets git read history on the share (`log`, `show`, `blame`), and catches `git
+  status` that follows another command there.
+- `invisible-characters` allows a byte-order mark at the start of a PowerShell script.
+- `suppression-added` and `swallowed-error` leave throwaway scripts in temp folders alone.
+
+### Changed
+
+- `wsl-inline-script` warns only about the forms that break: a `$` that a shell expands, without `-e`
+  or in double quotes. Those ended in a syntax error 14.5% of the time, the rest 1.9%.
+- **A rule about commands no longer looks into documents**: the text that `cat` or `tee` write to a
+  `.md`, `.txt` or `.html` file from a heredoc. A guide may name a command without running it. A rule
+  that should look there says `"documents": true`, a new field.
+
+### Added
+
+- `tools/replay.js` puts the calls of your own past sessions to a set of rules and counts what would
+  have fired. It is in the repository, not in the plugin.
+
 ## 0.6.0 (2026-12-22)
 
 ### Added

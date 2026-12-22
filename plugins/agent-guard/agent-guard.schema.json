@@ -219,7 +219,7 @@
             "warn",
             "off"
           ],
-          "description": "standard: block by default. Git from Windows on a \\\\wsl.localhost share leaves a stale .git/index.lock behind, reports every file as changed because of line endings, and trips \"dubious ownership\"."
+          "description": "standard: block by default. Git from Windows on a \\\\wsl.localhost share, beyond reading history (log, show, blame), leaves a stale .git/index.lock behind, reports every file as changed because of line endings, and trips \"dubious ownership\"."
         },
         "delete-ci-config": {
           "enum": [
@@ -516,7 +516,7 @@
             "warn",
             "off"
           ],
-          "description": "standard: warn by default. A script passed inline through wsl.exe ..."
+          "description": "standard: warn by default. This script crosses two shells on its way through wsl.exe, and a $ in it is read too early."
         },
         "msys-path-conversion": {
           "enum": [
@@ -1008,6 +1008,10 @@
             "type": "string",
             "minLength": 1,
             "description": "Fires only until this skill is loaded: its folder's name, or plugin:skill."
+          },
+          "documents": {
+            "type": "boolean",
+            "description": "true makes a rule about commands look into documents too: the text that cat or tee write to a .md, .txt or .html file from a heredoc."
           },
           "onStop": {
             "type": "boolean",

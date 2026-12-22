@@ -44,13 +44,14 @@ function suggest(projectDir) {
 
 function main(argv) {
   const after = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
+  // On stdout: the skill shows the model only that.
   const stop = (text) => {
-    console.error(text);
+    console.log(text);
     process.exitCode = 2;
   };
   const projectDir = path.resolve(after('--project') || process.env.CLAUDE_PROJECT_DIR || process.cwd());
   const found = findConfig(projectDir);
-  if (found) return stop(`${found.file} is already there. Edit it, or see what migrate.js makes of it.`);
+  if (found) return stop(`${found.file} is already there, and nothing was changed. Say so to the owner and stop here: a file with rules of the project's own is for /agent-guard:migrate, and a level or an add-on is changed in its "extends", by the owner.`);
 
   const addOns = listPresets().filter((n) => !LEVELS.includes(n));
   const suggested = suggest(projectDir);
@@ -71,19 +72,36 @@ function main(argv) {
     console.log(`\nWould write ${file}, ${resolve(config).rules.length} rule(s):\n${text}`);
     return undefined;
   }
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, text, { flag: 'wx' });
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text, { flag: 'wx' });
+  } catch (e) {
+    return stop(`Cannot write ${file}: ${e.message}. Nothing was changed.`);
+  }
   console.log(`Wrote ${file}: ${resolve(config).rules.length} rule(s) from ${names.join(', ')}.`);
 
   // The guard's log and state change on every call and belong in nobody's commit.
   const ignore = path.join(projectDir, '.gitignore');
+  const byHand = `Add these lines to .gitignore yourself: ${WRITTEN.join(', ')}`;
   if (fs.existsSync(ignore)) {
-    const before = fs.readFileSync(ignore, 'utf8');
+    let raw;
+    try {
+      raw = fs.readFileSync(ignore);
+    } catch (e) {
+      return console.log(`Cannot read .gitignore (${e.message}). ${byHand}`);
+    }
+    // PowerShell 5.1 writes UTF-16 with >, and git does not read such a file either.
+    if (raw.includes(0)) return console.log(`.gitignore is not UTF-8, so git ignores nothing by it. Save it as UTF-8. ${byHand}`);
+    const before = raw.toString('utf8');
     const lines = before.split(/\r?\n/).map((l) => l.trim());
     const missing = WRITTEN.filter((l) => !lines.includes(l) && !lines.includes(`/${l}`));
     if (missing.length) {
       const eol = before.includes('\r\n') ? '\r\n' : '\n';
-      fs.appendFileSync(ignore, (before && !before.endsWith('\n') ? eol : '') + missing.join(eol) + eol);
+      try {
+        fs.appendFileSync(ignore, (before && !before.endsWith('\n') ? eol : '') + missing.join(eol) + eol);
+      } catch (e) {
+        return console.log(`Cannot write .gitignore (${e.message}). ${byHand}`);
+      }
       console.log(`Added to .gitignore: ${missing.join(', ')}`);
     }
   }

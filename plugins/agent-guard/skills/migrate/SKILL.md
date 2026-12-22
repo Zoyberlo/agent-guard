@@ -9,10 +9,12 @@ The owner wants this project's rules on the presets. What that would look like; 
 
 !`node "${CLAUDE_PLUGIN_ROOT}/scripts/migrate.js" || true`
 
-1. Explain it to the owner: which rules go and what holds them, which stay, what becomes stricter.
+1. Explain it to the owner: which rules go and what holds them, which stay and why, what becomes
+   stricter. If it says WEAKER, the proposal is wrong: say so, and do not write it.
    `--level strict` or `--add <name>` shows another proposal.
 2. Ask them about each call a preset would now stop: accept it, or turn that rule off in `actions`.
-   Rules that stay for want of a case are worth one: offer to write it.
+   A rule that stays because a preset lets one call through may be worth less than it costs to keep;
+   show them the call and let them say.
 3. Read every script listed at the end before saying it can go. One that only checks rules is done by
    the plugin now; one that runs tests or a build belongs in `stopGate`; anything else stays.
 4. Wait for a clear yes. Then write the files with

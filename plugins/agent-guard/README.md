@@ -34,10 +34,12 @@ Install once, then every repo declares its own rules. A project without that fil
 Three commands help with it, none of which the model can start by itself:
 
 - **`/agent-guard:init`** starts the file: it asks for a level and add-ons and writes them.
-- **`/agent-guard:migrate`** moves a project with rules of its own onto the presets. A preset holds a
-  rule when it stops every call the project's cases say that rule stops, at least as hard; the rest
-  stays the project's. It shows the proposal and what is left to decide, and changes nothing before
-  a yes. The files it replaces are kept beside the new ones as `*.before`.
+- **`/agent-guard:migrate`** moves a project with rules of its own onto the presets. A rule goes only
+  when the presets are shown to hold it: they stop every call the project's cases say it stops, and
+  a call made up for every alternative in its pattern, at least as hard, wherever it held. The rest
+  stays the project's, with the call that a preset would have let through. It shows the proposal and
+  what is left to decide, and changes nothing before a yes. The files it replaces are kept beside
+  the new ones as `*.before`.
 - **`/agent-guard:doctor`** says whether the guard is [running](#checking-that-the-guard-is-running).
 
 ## What a rule does
@@ -278,6 +280,7 @@ See [`examples/agent-guard.cases.example.json`](examples/agent-guard.cases.examp
 | `env` | `"windows"`, `"wsl"`, `"linux"`, or a list: the rule holds only where Claude Code runs on such a system, which the hook finds out by itself. macOS counts as `linux`. A project on a WSL share opened by Claude Code on Windows is `windows`. Everywhere when left out. |
 | `requiresSkill` | A skill's name. The rule fires only until that skill is loaded. See [Rules that wait for a skill](#rules-that-wait-for-a-skill). |
 | `action` | `"block"` (default), `"ask"` or `"warn"`. |
+| `documents` | `true` makes a rule about commands look into documents too: the text that `cat` or `tee` write to a `.md`, `.txt` or `.html` file from a heredoc. Left out, such text is not searched, since a guide may name a command without running it. A script or code written that way always is. |
 | `onStop` | `false` keeps a content rule out of the Stop hook's re-check. |
 
 At the top level, beside `rules`:
@@ -425,7 +428,7 @@ cannot disarm everything in silence.
 node scripts/selftest.js
 ```
 
-112 cases covering both path conventions, tool scoping (`Monitor` and `NotebookEdit` included), a skill's shell commands, settings reloads and the owner told of a refused one, rules that wait for a skill, what the doctor makes of a broken setup, environments, the schema, `init` and `migrate`, observe mode, the three actions and which one wins, the
+123 cases covering both path conventions, tool scoping (`Monitor` and `NotebookEdit` included), a skill's shell commands, settings reloads and the owner told of a refused one, rules that wait for a skill, what the doctor makes of a broken setup, environments, the schema, `init` and `migrate`, observe mode, the three actions and which one wins, the
 log, the escape hatch, every fail-open path, how presets resolve (order, replacement, `actions`,
 diamonds and cycles), the Stop hook's text re-check and gate, and `check.js` catching a slow
 pattern. Run it after touching the engine.

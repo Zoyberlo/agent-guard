@@ -17,6 +17,7 @@ they came out.
 | [probe.js](probe.js) | Re-runs the gap probes against the presets as they stand: `node docs/research/probe.js`. |
 | [2026-12-20-live-session.md](2026-12-20-live-session.md) | What a running Claude Code showed: block and ask in each permission mode, the input of `PreSkillShellCommand` and `ConfigChange`, and the guard holding there. |
 | [live-probe.sh](live-probe.sh) | Re-runs those sessions headless on haiku, for a few cents: `bash docs/research/live-probe.sh`. |
+| [2026-12-22-past-sessions.md](2026-12-22-past-sessions.md) | The rules put to 129,000 calls from past sessions: which were wrong, and what the outcomes say. |
 | [2026-12-22-writing-skills.md](2026-12-22-writing-skills.md) | Where the `skills` add-on's rules come from, and what they say about 173 real skills. |
 | [2026-12-22-skill-loading.md](2026-12-22-skill-loading.md) | What hooks receive when a skill is loaded, by the model, the owner or a subagent, and `requiresSkill` on a live session. |
 | [live-skill-probe.sh](live-skill-probe.sh) | Re-runs the `requiresSkill` sessions, for a few cents each: `bash docs/research/live-skill-probe.sh`. |

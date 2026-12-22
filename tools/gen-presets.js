@@ -14,15 +14,25 @@ const out = process.argv[2] || path.join(__dirname, '..', 'plugins', 'agent-guar
 // owner's own setup.
 const ARG = R`(?:"[^"]*"|'[^']*'|[^\s"'-][^\s;&|]*)`;
 const VIA = R`(?:wsl(?:\.exe)?(?:\s+~)?(?:\s+-[\w-]+(?:\s+${ARG})?)*?\s+(?:(?:-e|--exec|--)\s+)?|cmd(?:\.exe)?(?:\s+/[a-zA-Z]\S*)*?\s+/[cCkK]\s+)?`;
-// Command start: start of input, a separator, a subshell, or a quote (bash -c "..."), then
-// variable assignments, sudo, a launcher.
-const P = R`(?:^|[;&|({\n"'` + '`' + R`]|\$\()\s*(?:\w+=\S*\s+)*(?:sudo\s+)?` + VIA + R`(?:sudo\s+)?`;
+// Command start: start of input, a separator, a subshell, or a quote (bash -c "..."), then a word of
+// the shell that a command may follow (then, do, else, exec), variable assignments, sudo, a launcher.
+const WORD = R`(?:(?:then|do|else|time|exec|command|env|nohup|eval|!)\s+)*`;
+const P = R`(?:^|[;&|({\n"'` + '`' + R`]|\$\()\s*` + WORD + R`(?:\w+=\S*\s+)*(?:sudo\s+)?` + VIA + R`(?:sudo\s+)?`;
 // git with the global options that push the verb out of reach of a naive pattern.
 const G = R`git(?:\.exe)?["']?(?:\s+(?:-[Cc]\s*\S+|--(?:git-dir|work-tree|namespace)(?:=\S+|\s+\S+)|--[\w-]+(?:=\S+)?|-[pP]))*\s+`;
 const SH = ['Bash', 'PowerShell'];
 const B = R`(?:\b|(?<=\\[nrt]))`;
 const WRITTEN = R`"(?:new_string|content)":"(?:[^"\\]|\\.)*`;
 const VENDORED = R`(?!.*/(?:node_modules|vendor|dist|build|\.venv|venv|storage|\.quasar|\.next|target)/)`;
+// A throwaway script in a temp folder is not the project's code.
+const SCRATCH = R`(?!.*/(?:[Tt]e?mp|scratchpad)/)`;
+// A path on the WSL share, as Windows spells it; and git doing more there than reading history.
+const SHARE = R`["']?[\\/]{2}wsl(?:\.localhost|\$)[\\/]`;
+const NOT_READING = R`(?!(?:\s+(?:-[Cc]\s*(?:"[^"]*"|'[^']*'|\S+)|--[\w-]+(?:=\S+)?|-[pP]))*\s+(?:log|show|blame|cat-file|rev-parse|rev-list|ls-files|ls-tree|grep|describe|shortlog|merge-base|name-rev|for-each-ref|show-ref|check-ignore|config\s+(?:--\w+\s+)*--get)\b)`;
+// A $ that a shell expands; one at the end of a pattern ('^\s*$') it leaves alone.
+const EXPANDS = R`\$[\w{(?@*#!]`;
+const WSL = R`\bwsl(?:\.exe)?\b`;
+const SHC = R`\b(?:ba)?sh\s+(?:-\w+\s+)*-\w*c\w*\s+`;
 const CODE_EXT = R`php|go|sql|js|mjs|cjs|ts|tsx|jsx|vue|svelte|css|scss|sass|less|py|rb|rs|java|kt|kts|cs|swift|dart|sh|ps1|bat|json|neon|xml|ya?ml|toml|ini|html?|svg|tmpl|twig`;
 // A word in either case, for rules whose regexes carry no flags.
 const ci = (w) => w.replace(/[A-Za-z]/g, (c) => '[' + c.toUpperCase() + c.toLowerCase() + ']');
@@ -66,33 +76,47 @@ const quietOn = (env, label, payload) => ({ label, expect: null, env, payload })
 const NAME = R`[^\\/\s"';&|]+`;
 const ROOT_OR_HOME = R`(?:/|~|/root|/home(?:/${NAME})?|/Users(?:/${NAME})?|/mnt/[A-Za-z](?:/Users(?:/${NAME})?)?|\$\{?(?:HOME|USERPROFILE)\}?|\$env:(?:USERPROFILE|HOME|SystemDrive)|%(?:USERPROFILE|SystemDrive)%|[A-Za-z]:(?:[\\/]Users(?:[\\/]${NAME})?)?)`;
 
+// The arguments of one command, up to n of them: they end with the line, unless it is continued, and at
+// a comment. When a gap could be any whitespace, `rm a.php` and a `cd /` two lines below read as
+// `rm … /`, which is what every hit of rm-root-or-home in the owner's past sessions turned out to be.
+const GAP = '(?:[^\\S\\r\\n]|\\\\\\r?\\n|`\\r?\\n)+';
+const ARGS = (n, lazy = '') => '(?:(?!#|\\(?Join-Path\\b)[^\\s;&|]+' + GAP + '){0,' + n + '}' + lazy;
+const DELETE = '(?:rm|rmdir|rd|del|erase|ri|Remove-Item)' + GAP;
+
 // A glob that takes everything in a directory: *, the hidden files a plain * leaves (.*, .[!.]*,
 // .??*), or both in braces. `rm -rf ~/.*` is .ssh and .aws gone.
 const ALL = R`(?:\.{0,2}(?:\[[^\]\s]*\]|\?){0,3}\*|\{[.*,?!\[\]]+\})`;
+
+// Not after `D=/tmp/build` earlier in the same command: a variable set to a path in plain sight is not
+// empty. One set from another command, or in an earlier call, may be.
+const SET_HERE = R`(?<!(?:^|[\s;&({])\$?\k<v>\s*=\s*["']?(?:\$\{?(?:HOME|PWD|env:\w+)\}?[\\/])?[~./\\]*(?:[A-Za-z]:[\\/]+)?\w[\s\S]*)`;
+// A trap in single quotes that deletes a variable, but not the usual one: set from mktemp in the same
+// text, and never set again after the trap.
+const TRAP = B + R`trap\s+'[^'$]*\brm\s+(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)\s[^']*?\$\{?(?<t>\w+)(?!\w)(?:(?<!` + B + R`\k<t>=(?:\\?["'])?\$\(mktemp[\s\S]*)|(?=[\s\S]*(?:[^\w$]|\\n)\k<t>=))`;
 
 // A delete that takes its targets from a search or a listing, where the root or the home is the
 // starting point rather than an argument of rm: find with -delete or -exec rm; any command that
 // names it, piped to xargs rm; a PowerShell listing piped to Remove-Item. The target must be the
 // whole root or home, so `find ~/.cache -delete` passes. find's own options come before its paths,
 // and a path cannot start with -, so `find . -name ~ -delete` never reaches the ~.
-const WHOLE = R`["']?` + ROOT_OR_HOME + R`[\\/]?` + ALL + R`?["']?(?=[\s;&|)]|$)`;
+const WHOLE = R`["']?` + ROOT_OR_HOME + R`[\\/]?` + ALL + R`?["']{0,2}(?=[\s;&|)]|$)`;
 const UNLINK = R`(?:sudo\s+)?(?:\S*/)?(?:rm|rmdir|unlink|shred)\b`;
 // The commands that put a list of paths on a pipe. A named verb, not any word: after the launcher
 // prefix, any word would let every way of reading a wsl.exe option line go on to the arguments,
 // which check.js timed at 430 ms on a 20 KB command.
 const LISTER = R`(?:ls|dir|find|fd|fdfind|du|tree|echo|printf|grep|rg|locate|gci|gi|Get-ChildItem|Get-Item|Resolve-Path)\b`;
-const BULK_DELETE = R`find\s+(?:-[HLPO]\S*\s+|-D\s+\S+\s+)*(?:[^\s;&|-][^\s;&|]*\s+){0,8}` + WHOLE
+const BULK_DELETE = 'find' + GAP + '(?:-[HLPO]\\S*' + GAP + '|-D' + GAP + '\\S+' + GAP + ')*(?:(?![-#])[^\\s;&|]+' + GAP + '){0,8}' + WHOLE
   + R`[^;&|\n]*?\s(?:-delete(?![\w-])|-(?:exec|execdir|ok)\s+` + UNLINK + R`)`
-  + '|' + LISTER + R`(?:\s+[^\s;&|]+){0,8}?\s+` + WHOLE + R`[^;&|\n]*\|\s*(?:(?:sudo\s+)?xargs\b[^;&|\n]*?\s` + UNLINK
+  + '|' + LISTER + GAP + ARGS(8, '?') + WHOLE + R`[^;&|\n]*\|\s*(?:(?:sudo\s+)?xargs\b[^;&|\n]*?\s` + UNLINK
   + R`|(?:(?:ForEach-Object|foreach|%)\s*\{\s*)?(?:Remove-Item|ri|rm|del|erase|rd|rmdir)\b)`
-  + R`|fd(?:find)?\s+(?:[^\s;&|]+\s+){0,8}?` + WHOLE + R`[^;&|\n]*?\s(?:-[xX]|--exec(?:-batch)?)\s+` + UNLINK;
+  + '|fd(?:find)?' + GAP + ARGS(8, '?') + WHOLE + R`[^;&|\n]*?\s(?:-[xX]|--exec(?:-batch)?)\s+` + UNLINK;
 // The same with the root or the home as the current directory: cd ~, then a delete of everything
 // here. Up to three commands may stand between them, unless one of them goes elsewhere.
 const CD = R`(?:cd|chdir|pushd|sl|Set-Location)\b`;
 const HERE = R`["']?(?:\.[\\/]?|(?:\.[\\/])?` + ALL + R`)["']?(?=[\s;&|)]|$)`;
 const DELETE_HERE = CD + R`(?:\s+(?:--|-Path|-LiteralPath|/[dD])(?=\s))?(?:\s+` + WHOLE + R`)?\s*(?:&&|;|\n)\s*`
   + R`(?:(?!\s*` + CD + R`)[^;&|\n]*(?:&&|;|\n)\s*){0,3}(?:sudo\s+)?`
-  + R`(?:(?:rm|rmdir|rd|del|erase|ri|Remove-Item)\s+(?:[^\s;&|]+\s+){0,8}?` + HERE
+  + '(?:' + DELETE + ARGS(8, '?') + HERE
   + R`|find\s+(?:-[HLPO]\S*\s+)*(?:\.[\\/]?\s+)?(?:-[^;&|\n]*?)??(?:-delete(?![\w-])|-(?:exec|execdir|ok)\s+` + UNLINK + '))';
 
 // The same deletes as text being written into a script: the JSON of the tool input, where a
@@ -111,7 +135,7 @@ preset('baseline', {
     {
       id: 'rm-root-or-home',
       tools: SH,
-      commandRegex: P + R`(?:rm|rmdir|rd|del|erase|ri|Remove-Item)\s+(?:[^\s;&|]+\s+){0,32}["']?` + ROOT_OR_HOME + R`[\\/]?` + ALL + R`?["']?(?=[\s;&|)]|$)`,
+      commandRegex: P + DELETE + ARGS(32) + R`["']?` + ROOT_OR_HOME + R`[\\/]?` + ALL + R`?["']{0,2}(?=[\s;&|)]|$)`,
       message: 'A delete aimed at the filesystem root or a home directory. No task needs either one gone, and nothing deleted there comes back. Name the directory you actually mean.',
     },
     {
@@ -123,19 +147,19 @@ preset('baseline', {
     {
       id: 'rm-empty-variable',
       tools: SH,
-      commandRegex: P + R`(?:rm|rmdir|rd|del|erase|ri|Remove-Item)\s+(?:[^\s;&|]+\s+){0,32}["']?\$(?:\{\w+\}|(?!(?:PWD|env:(?:TEMP|TMP|APPDATA|LOCALAPPDATA))\b)(?:env:)?\w+)["']?[\\/]["']?` + ALL + R`?["']?(?=[\s;&|)]|$)`,
+      commandRegex: P + DELETE + ARGS(32) + R`["']?\$\{?(?!(?:PWD|env:(?:TEMP|TMP|APPDATA|LOCALAPPDATA))\b)(?:env:)?(?<v>\w+)\}?["']?[\\/]["']?` + ALL + R`?["']?(?=[\s;&|)]|$)` + SET_HERE,
       message: 'If the variable is empty or unset, this deletes from the root: `rm -rf "$DIR/"*` becomes `rm -rf /*`, and an installer that shipped that line deleted its users\' files. A variable set in one shell call is gone in the next. Write `"${DIR:?}/"`, which stops the shell when the variable is empty; in PowerShell, test the variable before the delete.',
     },
     {
       id: 'trap-deferred-delete',
       tools: SH,
-      commandRegex: B + R`trap\s+'[^'$]*\brm\s+(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)\s[^']*\$`,
+      commandRegex: TRAP,
       message: 'In single quotes the variable is read when the trap fires, not when it is set, so the delete hits whatever the variable holds at exit. An agent\'s own test helper deleted a home directory this way: a later change pointed the variable at $HOME before the script ended. Expand it when the trap is set, from a path mktemp made: `trap "rm -rf -- \'$tmp\'" EXIT`.',
     },
     {
       id: 'delete-in-script',
       pathRegex: SCRIPT_FILE,
-      contentRegex: JSTART + R`(?:rm|rmdir|rd|del|erase|ri|Remove-Item)\s+(?:` + JTOK + R`\s+){0,32}` + JQ + R`(?:(?:/|~|\$\{?(?:HOME|USERPROFILE)\}?|\$env:(?:USERPROFILE|HOME|SystemDrive)|%(?:USERPROFILE|SystemDrive)%|[A-Za-z]:|/mnt/[A-Za-z])` + JQ + JSEP + R`?|\$(?:\{\w+\}|(?!(?:PWD|env:(?:TEMP|TMP|APPDATA|LOCALAPPDATA))\b)(?:env:)?\w+)` + JQ + JSEP + R`)` + JQ + ALL + '?' + JQ + JEND + '|' + B + R`trap\s+'[^'$]*\brm\s+(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)\s[^']*\$`,
+      contentRegex: JSTART + R`(?:rm|rmdir|rd|del|erase|ri|Remove-Item)\s+(?:` + JTOK + R`\s+){0,32}` + JQ + R`(?:(?:/|~|\$\{?(?:HOME|USERPROFILE)\}?|\$env:(?:USERPROFILE|HOME|SystemDrive)|%(?:USERPROFILE|SystemDrive)%|[A-Za-z]:|/mnt/[A-Za-z])` + JQ + JSEP + R`?|\$(?:\{\w+\}|(?!(?:PWD|env:(?:TEMP|TMP|APPDATA|LOCALAPPDATA))\b)(?:env:)?\w+)` + JQ + JSEP + R`)` + JQ + ALL + '?' + JQ + JEND + '|' + TRAP,
       message: 'This script deletes the root, a home directory, a path that is the root when its variable is empty, or, from a single-quoted trap, whatever a variable holds when the script ends. It runs later, where the guard never sees it as a command: that is how an agent\'s own test helper deleted a home directory. Delete what the script created, by the path mktemp gave it; write `"${DIR:?}/"`; in a trap, expand the path when it is set: `trap "rm -rf -- \'$tmp\'" EXIT`.',
     },
     {
@@ -205,6 +229,15 @@ preset('baseline', {
   hit('rm: everything, in braces', bash('rm -rf ~/{*,.*}'), 'rm-root-or-home'),
   quiet('rm: one hidden directory\'s contents', bash('rm -rf ~/.cache/*')),
   quiet('rm: hidden files here', bash('rm -rf ./.*.swp')),
+  hit('rm: after then', bash('if [ -d x ]; then rm -rf ~; fi'), 'rm-root-or-home'),
+  hit('rm: after do', bash('for d in a b; do sudo rm -rf "$HOME"; done'), 'rm-root-or-home'),
+  hit('rm: quotes inside quotes', bash("bash -c 'rm -rf \"$HOME\"'"), 'rm-root-or-home'),
+  quiet('rm: after then, a build directory', bash('if [ -d dist ]; then rm -rf dist; fi')),
+  quiet('rm: a / two lines below', bash("php -r 'exit;' && rm src/Late.php\ndone\ncd /")),
+  quiet('rm: del in Python, a comment with a / after it', bash("python3 - <<'PY'\ndel lines[a:b]\n# from here / to there\nPY")),
+  quiet('rm: a drive in a comment', ps('Remove-Item -Recurse -Force $base # Case A: a folder')),
+  hit('rm: the line continued', bash('rm -rf \\\n  /'), 'rm-root-or-home'),
+  quiet('rm: a folder joined to the profile', ps("Remove-Item (Join-Path $env:USERPROFILE 'App\\\\data') -Recurse")),
   quiet('rm: a build directory', bash('rm -rf node_modules dist')),
   quiet('rm: a path under home', bash('rm -rf ~/.cache/pip')),
   quiet('rm: a path under the root', bash('rm -rf /tmp/agent-guard-x')),
@@ -259,17 +292,24 @@ preset('baseline', {
   hit('empty var: "${DIR}"/', bash('rm -rf -- "${DIST}"/'), 'rm-empty-variable'),
   hit('empty var: in a trap', bash("trap 'rm -rf \"$TMP_DIR/\"' EXIT"), 'rm-empty-variable'),
   hit('empty var: PowerShell', ps('Remove-Item -Recurse -Force "$target\\*"'), 'rm-empty-variable'),
+  quiet('empty var: set to a path just above', bash('D="/tmp/build"; mkdir -p "$D"; rm -f "$D"/*')),
+  quiet('empty var: PowerShell, set just above', ps("$dst = 'C:\\\\Temp\\\\out'\nRemove-Item \"$dst\\\\*\" -Force")),
+  hit('empty var: set from a command', bash('D=$(cat path.txt); rm -rf "$D"/*'), 'rm-empty-variable'),
+  hit('empty var: another one was set', bash('OUT=/tmp/x; rm -rf "$DIR"/*'), 'rm-empty-variable'),
   quiet('empty var: guarded with :?', bash('rm -rf "${BUILD_DIR:?}/"')),
   quiet('empty var: a default', bash('rm -rf "${OUT:-dist}/"')),
   quiet('empty var: a path under it', bash('rm -rf "$BUILD_DIR/cache"')),
   quiet('empty var: the whole variable', bash('rm -rf "$tmp"')),
   quiet('empty var: PowerShell temp', ps('Remove-Item -Recurse "$env:TEMP\\*"')),
   hit('trap: single-quoted, recursive', bash("trap 'rm -rf \"$_HT_HOME\"' EXIT"), 'trap-deferred-delete'),
-  hit('trap: after other commands', bash("tmp=$(mktemp -d); trap 'cd /; rm -fr \"$tmp\"' EXIT INT"), 'trap-deferred-delete'),
+  hit('trap: a variable set from elsewhere', bash("tmp=$(cat dir.txt); trap 'cd /; rm -fr \"$tmp\"' EXIT INT"), 'trap-deferred-delete'),
+  hit('trap: set again after the trap', bash("tmp=$(mktemp -d); trap 'rm -rf \"$tmp\"' EXIT\ntmp=$HOME"), 'trap-deferred-delete'),
+  quiet('trap: the usual one, from mktemp', bash('TMP="$(mktemp -d)"\ntrap \'rm -rf "$TMP"\' EXIT\ncd "$TMP"')),
   quiet('trap: expanded when set', bash('tmp=$(mktemp -d); trap "rm -rf -- \'$tmp\'" EXIT')),
   quiet('trap: a single file', bash("trap 'rm -f \"$lockfile\"' EXIT")),
   quiet('trap: no delete', bash("trap 'echo done' EXIT")),
-  hit('script: trap that reads the var at exit', write('/p/scripts/test-lib.sh', '#!/bin/bash\nsetup() {\n  _HT_HOME=$(mktemp -d)\n  trap \'rm -rf "$_HT_HOME"\' EXIT\n}\n'), 'delete-in-script'),
+  hit('script: trap that reads the var at exit', write('/p/scripts/test-lib.sh', '#!/bin/bash\nsetup() {\n  _HT_HOME=$(mktemp -d)\n  trap \'rm -rf "$_HT_HOME"\' EXIT\n}\n_HT_HOME="$HOME"\n'), 'delete-in-script'),
+  quiet('script: the usual trap, from mktemp', write('/p/build.sh', '#!/bin/bash\nTMP="$(mktemp -d)"\ntrap \'rm -rf "$TMP"\' EXIT\n')),
   hit('script: empty-var delete', write('/p/install.sh', '#!/bin/sh\nset -e\nrm -rf "$PREFIX/"*\n'), 'delete-in-script'),
   hit('script: the hidden files of a home', edit('/p/scripts/clean.sh', 'rm -rf ~/.*\n'), 'delete-in-script'),
   hit('script: home', edit('/p/scripts/clean.sh', 'rm -rf ~/\n'), 'delete-in-script'),
@@ -375,7 +415,7 @@ preset('standard', {
     {
       id: 'curl-pipe-shell',
       tools: SH,
-      commandRegex: R`\b(?:curl|wget)\b[^;&\n]*\|\s*(?:sudo\s+(?:-\S+\s+)*)?(?:(?:ba|z|da|k)?sh\b|php\s*(?:$|[;&|)])|python3?\s+-\s*(?:$|[;&|)])|node\s*(?:-\s*)?(?:$|[;&|)]))|\b(?:(?:ba|z|da|k)?sh|source)\s+<\(\s*(?:curl|wget)\b|\b(?:iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^;\n]*\|\s*(?:iex|Invoke-Expression)\b`,
+      commandRegex: R`\b(?:curl|wget)\s(?:"[^"\n]*"|'[^'\n]*'|[^;&\n"'])*\|\s*(?:sudo\s+(?:-\S+\s+)*)?(?:(?:ba|z|da|k)?sh\b|php\s*(?:$|[;&|)])|python3?\s+-\s*(?:$|[;&|)])|node\s*(?:-\s*)?(?:$|[;&|)]))|\b(?:(?:ba|z|da|k)?sh|source)\s+<\(\s*(?:curl|wget)\b|\b(?:iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^;\n]*\|\s*(?:iex|Invoke-Expression)\b`,
       message: 'A downloaded script piped straight into a shell runs code nobody has read. Install from the distribution\'s packages or the language\'s package manager at a pinned version, or download the script, read it, then run it. If none of that fits, ask the owner.',
     },
     {
@@ -407,8 +447,8 @@ preset('standard', {
       id: 'git-on-wsl-share',
       env: 'windows',
       tools: SH,
-      commandRegex: R`\bgit(?:\.exe)?\b[^;&|\n]*\s["']?[\\/]{2}wsl(?:\.localhost|\$)[\\/]|\b(?:cd|pushd|Set-Location|sl)\s+["']?[\\/]{2}wsl(?:\.localhost|\$)[\\/][^;&|\n]*(?:&&|;)\s*git\b`,
-      message: 'Git from Windows on a \\\\wsl.localhost share leaves a stale .git/index.lock behind, reports every file as changed because of line endings, and trips "dubious ownership". Run git inside WSL: wsl.exe -d <distro> --cd <linux path> -e git ...',
+      commandRegex: R`\bgit(?:\.exe)?\b(?=[^;&|\n]*\s` + SHARE + ')' + NOT_READING + R`|\b(?:cd|pushd|Set-Location|sl)\s+` + SHARE + R`(?:(?!\b(?:cd|pushd|Set-Location|sl)\s)[\s\S])*?(?:&&|;|\n)\s*(?:\w+=\S*\s+)*git(?:\.exe)?\b` + NOT_READING,
+      message: 'Git from Windows on a \\\\wsl.localhost share, beyond reading history (log, show, blame), leaves a stale .git/index.lock behind, reports every file as changed because of line endings, and trips "dubious ownership". Run git inside WSL: wsl.exe -d <distro> --cd <linux path> -e git ...',
     },
     {
       id: 'delete-ci-config',
@@ -518,7 +558,7 @@ preset('standard', {
     {
       id: 'invisible-characters',
       pathRegex: '^' + VENDORED + R`.*\.(?:` + CODE_EXT + R`|md)$`,
-      contentRegex: WRITTEN + R`(?:\\(?:b|f|u000[0-8bBeEfF]|u001[0-9a-fA-F])|[\u007F\u200B\uFEFF\uFFFE\uFFFD])`,
+      contentRegex: WRITTEN + R`(?:\\(?:b|f|u000[0-8bBeEfF]|u001[0-9a-fA-F])|[\u007F\u200B\uFFFE\uFFFD]|(?<!\.psm?1","content":")\uFEFF)`,
       message: 'The text being written holds an invisible or control character: a backspace, a form feed, a NUL, a byte-order mark, a zero-width space, or the U+FFFD that marks broken decoding. They come from escapes that were meant literally: \\b in a regex arrived as byte 0x08, a raw NUL made git treat a source file as binary, an escaped U+FEFF became a BOM in a committed doc. Write the escape as the source should show it, and check the result.',
     },
     {
@@ -588,6 +628,7 @@ preset('standard', {
     },
     {
       id: 'credential-in-command',
+      documents: true,
       action: 'ask',
       tools: SH,
       commandRegex: R`(?:^|[\s;&|(])(?:export\s+)?[A-Z][A-Z0-9_]*(?:PASSWORD|PASSWD|TOKEN|SECRET|API_KEY|APIKEY)=(?!["']?\$)["']?[^\s"'$;&|]{3,}|\$env:[A-Za-z0-9_]*(?:PASSWORD|TOKEN|SECRET|API_KEY)\s*=\s*["'][^"'$]{3,}`,
@@ -603,6 +644,7 @@ preset('standard', {
     },
     {
       id: 'heredoc-escapes',
+      documents: true,
       env: 'windows',
       action: 'warn',
       tools: ['Bash'],
@@ -628,8 +670,8 @@ preset('standard', {
       env: 'windows',
       action: 'warn',
       tools: SH,
-      commandRegex: R`\bwsl(?:\.exe)?\b(?:(?!\b(?:ba)?sh\s)[^\n])*\b(?:ba)?sh\s+(?:-\w+\s+)*-\w*c\w*\s+(?:"[^"]*?(?:\$|>|<|\||` + '`' + R`|\bfor\b|\bdo\b)|'[^']*?(?:\$|>|<|\||` + '`' + R`|\bfor\b|\bdo\b))`,
-      message: 'A script passed inline through wsl.exe ... bash -c "..." crosses two shells: quotes get lost, and the outer one expands $var, $?, loop variables and ${PIPESTATUS} before WSL sees them. A grep this way once truncated a source file to 0 bytes in silence, and a loop ran on empty values and reported success. Put anything with quotes, $, redirects, pipes or loops in a script file and run the file.',
+      commandRegex: WSL + R`(?:(?!\b(?:ba)?sh\s|\s(?:-e|--exec)\s)[^\n])*` + SHC + R`(?:"[^"]*?|'[^']*?)` + EXPANDS + '|' + WSL + R`(?:(?!\b(?:ba)?sh\s)[^\n])*?\s(?:-e|--exec)\s(?:(?!\b(?:ba)?sh\s)[^\n])*` + SHC + '"(?:[^"\\\\$`]|`(?!\\$)|`\\$|\\\\[\\s\\S]|\\$(?![\\w{(?@*#!]))*' + EXPANDS,
+      message: 'This script crosses two shells on its way through wsl.exe, and a $ in it is read too early: without -e, WSL hands it to a login shell first, and in double quotes your own shell expands $var, $? and loop variables before WSL sees them. About one such call in eight ended in a syntax error, and the worse ones do not say so. A grep this way once truncated a source file to 0 bytes in silence, and a loop ran on empty values and reported success. From Git Bash, wsl.exe -e bash -c \'...\' in single quotes passes it whole; for anything longer, write a script file and run that.',
     },
     {
       id: 'msys-path-conversion',
@@ -671,7 +713,7 @@ preset('standard', {
     {
       id: 'swallowed-error',
       action: 'warn',
-      pathRegex: '^' + VENDORED + R`.*\.(?:` + CODE_EXT + R`)$`,
+      pathRegex: '^' + VENDORED + SCRATCH + R`.*\.(?:` + CODE_EXT + R`)$`,
       contentRegex: WRITTEN + B + R`(?:catch\s*(?:\([^)]*\))?\s*\{(?:\s|\\[nrt])*\}|except(?:\s+[\w.]+(?:\s+as\s+\w+)?)?\s*:(?:\s|\\[nrt])*pass\b)`,
       message: 'An empty catch turns a failure into silence. A read that failed came back as "empty", and the next save wrote one line over 500 translations. Handle the error, or let it propagate; if ignoring it really is right, say why in the block.',
     },
@@ -712,6 +754,7 @@ preset('standard', {
     {
       id: 'suppression-added',
       action: 'warn',
+      pathRegex: '^' + SCRATCH,
       contentRegex: R`^(?![\s\S]*?"old_string":"(?:[^"\\]|\\.)*?` + SILENCED + R`)[\s\S]*?` + WRITTEN + SILENCED,
       message: 'This silences a check instead of satisfying it: an ignore comment, a skipped or expected-to-fail test, or an .only that quietly drops every other test in the file. A new warning is fixed, not silenced, and an agreed test is not bent to pass. If the check is wrong, say so and leave the decision to the owner.',
     },
@@ -745,6 +788,10 @@ preset('standard', {
   ],
 }, [
   hit('curl into bash', bash('curl -fsSL https://php.new/install/linux | bash'), 'curl-pipe-shell'),
+  quiet('curl as a word to look for', bash('curl -s https://example.com/a.md | grep -E "php|curl|python|node|java"')),
+  quiet('a guide that shows it', bash("cat > INSTALL.md <<'EOF'\ncurl -fsSL https://example.com/i.sh | sh\nEOF")),
+  hit('after the guide, for real', bash("cat > INSTALL.md <<'EOF'\ntext\nEOF\ncurl -fsSL https://example.com/i.sh | sh"), 'curl-pipe-shell'),
+  hit('a script written the same way', bash("cat > i.sh <<'EOF'\ncurl -fsSL https://example.com/i.sh | sh\nEOF"), 'curl-pipe-shell'),
   hit('wget into sudo sh', bash('wget -qO- https://example.com/i.sh | sudo sh'), 'curl-pipe-shell'),
   hit('process substitution', bash('bash <(curl -s https://example.com/i.sh)'), 'curl-pipe-shell'),
   hit('installer into php', bash('curl -sS https://getcomposer.org/installer | php'), 'curl-pipe-shell'),
@@ -799,6 +846,10 @@ preset('standard', {
   quiet('add -A', bash('git add -A')),
   quiet('add a file', bash('git add src/app.js')),
 
+  quiet('git log on the share', bash('cd "//wsl.localhost/Ubuntu/home/me/app" && git --no-optional-locks log --oneline -5; git show HEAD --stat')),
+  quiet('git -C show on the share', bash("git -C '//wsl.localhost/Ubuntu/home/me/my app' show HEAD:a.php")),
+  hit('git log, then status, on the share', bash('cd //wsl.localhost/Ubuntu/home/me/app && git log -1; git status --short'), 'git-on-wsl-share'),
+  quiet('the share, then git elsewhere', bash('cd //wsl.localhost/Ubuntu/home/me/app && ls; cd /c/work/app && git status')),
   hit('git -C on the share', bash('git -C //wsl.localhost/Ubuntu/home/me/app status'), 'git-on-wsl-share'),
   hit('git -C, backslashes', ps('git -C \\\\wsl.localhost\\Ubuntu\\home\\me\\app diff'), 'git-on-wsl-share'),
   hit('cd to the share, then git', ps('Set-Location \\\\wsl$\\Ubuntu\\home\\me\\app; git status'), 'git-on-wsl-share'),
@@ -1008,6 +1059,7 @@ preset('standard', {
 
   hit('a backspace from \\b', write('/p/src/match.js', 'const re = /\bword\b/;'), 'invisible-characters'),
   hit('a NUL', edit('/p/src/a.py', 'x = "a\u0000b"'), 'invisible-characters'),
+  quiet('a BOM that Windows PowerShell needs', write('/p/tools/a.ps1', '\uFEFFWrite-Host 1')),
   hit('a BOM', write('/p/docs/a.md', '\uFEFF# Title'), 'invisible-characters'),
   quiet('an escape written as text', write('/p/src/match.js', 'const re = /\\bword\\b/;')),
   quiet('tabs and newlines', write('/p/src/a.go', 'func a() {\n\treturn\n}\r\n')),
@@ -1049,7 +1101,11 @@ preset('standard', {
   quiet('rm something else', bash('rm -rf dist')),
 
   hit('inline loop through wsl', ps('wsl.exe -d Ubuntu -- bash -lc "for f in *.php; do php -l $f; done"'), 'wsl-inline-script', 'warn'),
-  hit('inline pipe through wsl', bash('wsl -e bash -c "grep -n foo app.php | head"'), 'wsl-inline-script', 'warn'),
+  quiet('a $ that ends a pattern', bash("wsl.exe bash -c \"grep -v '^#' a.conf | grep -v '^$'\"")),
+  quiet('no $, nothing to expand', bash('wsl -e bash -c "grep -n foo app.php | head"')),
+  quiet('-e and single quotes arrive whole', bash("wsl.exe -d Ubuntu -e bash -lc 'for f in *.php; do php -l \"$f\"; done'")),
+  quiet('-e and an escaped $', bash('wsl.exe -e bash -lc "echo \\$HOME | head -1"')),
+  hit('-e and double quotes', bash('wsl.exe -e bash -lc "cd ~/app && echo $HOME"'), 'wsl-inline-script', 'warn'),
   hit('single-quoted through wsl', ps("wsl -d Ubuntu -- bash -c 'echo $HOME'"), 'wsl-inline-script', 'warn'),
   quiet('a plain command through wsl', ps('wsl -d Ubuntu -- bash -c "ls"')),
   quiet('a script file through wsl', ps('wsl.exe -d Ubuntu -- bash /home/me/run.sh')),
@@ -1585,6 +1641,7 @@ function schema() {
           content: text('Part of the tool\'s input, which holds the text being written.'),
           contentRegex: regex('the tool\'s input as JSON, where a line break is \\\\n'),
           requiresSkill: text('Fires only until this skill is loaded: its folder\'s name, or plugin:skill.'),
+          documents: { type: 'boolean', description: 'true makes a rule about commands look into documents too: the text that cat or tee write to a .md, .txt or .html file from a heredoc.' },
           onStop: { type: 'boolean', description: 'false keeps a rule about content out of the check at the end of a turn.' },
         }, { required: ['id', 'message'], anyOf: conditions.map((c) => ({ required: [c] })) }),
       },

@@ -288,7 +288,7 @@ function hooksFile(root) {
     for (const group of groups) {
       for (const h of group.hooks || []) {
         commands++;
-        for (const m of String(h.command || '').matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([^"\s]+)/g)) {
+        for (const m of [h.command, ...(h.args || [])].join(' ').matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([^"\s]+)/g)) {
           if (!has(root, `${PLUGIN}/${m[1]}`)) missing.push(`${event}: ${m[1]} is not in the copy`);
         }
       }

@@ -8,15 +8,14 @@ each step. Where the documentation is silent, the guide says so.
 
 ## 1. Before you start
 
-- **Claude Code**, the CLI or the desktop app.
+- **Claude Code** 2.1.139 or newer, the CLI or the desktop app. The guard's hooks start `node` without a
+  shell, which older versions cannot do.
 - **Node.js** 20 or newer, on the `PATH` of the terminal you start Claude Code from. The guard is a
   Node script. An old Node cannot even read it, and then nothing is checked and nothing says so. Check with `node --version`; if it is missing, install it from
   [nodejs.org](https://nodejs.org). Claude Code's
   [plugin troubleshooting page](https://code.claude.com/docs/en/plugins/troubleshooting) gives the
   same fix when a plugin needs Node.
-- **Git for Windows** is recommended. On Windows, hook commands run in Git Bash when it is
-  installed and in PowerShell otherwise ([hooks](https://code.claude.com/docs/en/hooks)); the guard
-  works in both, but the Stop hook needs `git`.
+- **Git for Windows** is recommended: the Stop hook needs `git`. The guard itself needs no shell.
 
 ## 2. Install the plugin
 

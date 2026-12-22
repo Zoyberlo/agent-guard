@@ -189,6 +189,7 @@ plugins/agent-guard/
   examples/                        a starting rules file, and cases for it
   THIRD-PARTY-NOTICES.md           the licence of the secret formats taken from gitleaks
 tools/gen-presets.js               writes presets/ and the schema from readable sources; CI fails if they differ
+tools/replay.js                    puts the calls of past sessions to the rules and counts what fires
 tools/check-version.js             checks a release from a clean copy of its commit, or against an older one
 bench/                             measures what a rule or add-on does to cost and solve rate
 docs/install.md                    installing it, for someone who never installed a plugin
