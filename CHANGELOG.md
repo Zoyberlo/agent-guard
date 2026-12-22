@@ -4,6 +4,13 @@ What changed in each version of the agent-guard plugin, newest first. Rule ids, 
 preset names are a contract: a change to one is listed here, with what a project has to do about
 it. "Nothing to do" is said when that is the case.
 
+## Unreleased
+
+### Fixed
+
+- `rg-misses-hidden` warned about searches that miss nothing: in a named file or directory, with the hidden
+  directory named, or on a pipe. It was nine of the guard's 13 warnings in a round of the bench.
+
 ## 0.6.2 (2026-12-22)
 
 Found by testing 0.6.1 harder: about 130 ways round the rules, 1,600 made-up projects through

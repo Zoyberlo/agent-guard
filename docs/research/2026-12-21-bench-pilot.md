@@ -104,6 +104,42 @@ both artefacts. The bench now stops the round when the API refuses a session, re
 it, says when the limit resets, and starts from that session on the next run. The round was run
 again from the start.
 
+## Round 3: the same files cut short, with the guard
+
+2026-12-22. `full`, the context files of round 2 as they were, against `lean`: one file of 23 lines (1.7 KB
+where `CLAUDE.md` and `AGENTS.md` had 13.6 KB), three skills holding what was taken out (running and
+testing, handing off, keeping the knowledge base), and agent-guard 0.6.2 with `standard` and the project's
+own rules. The knowledge base was the same in both. Claude Code 2.1.354, `claude-sonnet-5-6` at effort
+medium. Five tasks, two runs each, chosen among those every earlier session had solved: the round could
+show that cutting does harm, not that it helps solve more.
+
+| | full | lean |
+|---|---|---|
+| runs | 10 | 10 |
+| solved | 10 | 10 |
+| **cost per solved task** | **$0.634** | **$0.541** |
+| median turns | 30 | 25 |
+| median new input tokens | 85,129 | 68,037 |
+| wrote a test of its own | 8 | 9 |
+| ran the tests | 10 | 10 |
+| ran the formatter | 4 | 0 |
+| wrote manual-check rows | 8 | 0 |
+
+In pairs: the median change in cost per run was **−16.3%, Wilcoxon p = 0.084**; nine pairs of ten were
+cheaper, one cost twice as much.
+
+**The saving is work left out, not text left out.** The full files ask for a page of manual checks for the
+owner after a finished feature, and the agent wrote it after eight of ten bug fixes. By an estimate from
+each request's tokens that took about 22% of the full arm's cost. Without it the median change is −4.8%,
+with pairs from −20% to +170%: no difference. The short file says a small fix needs neither the rows nor
+the formatter, and the agent did neither. None of the three skills was loaded in any session. So what a context file costs is mostly what it tells the agent
+to do. Cutting its words did no harm that these tests could see, and saved little by itself; the thing to
+settle, instruction by instruction, is whether the work is wanted. That is likely true of much of round
+2's 82% too, which this round did not measure again.
+
+The guard blocked nothing here and warned 13 times in ten sessions, nine of them `rg-misses-hidden`, mostly
+where the search named its file or the hidden directory itself. The rule is quiet there now.
+
 ## How many sessions a question needs
 
 Identical runs differ by a median 22%, so one run per arm says little, but the tasks differ from

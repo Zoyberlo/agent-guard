@@ -358,7 +358,7 @@
       "id": "rg-misses-hidden",
       "action": "warn",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "\\brg\\b(?![^;&|\\n]*\\s(?:--hidden|--no-ignore\\S*|-[a-zA-Z.]*[u.][a-zA-Z.]*)(?=\\s|$))",
+      "commandRegex": "(?<!\\|\\s*)\\brg\\b(?!(?:\\s+(?:(?:-[gtTABCm]|--(?:glob|iglob|type|context|max-count))\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*)|-(?!(?:[gtTABCm]|-(?:glob|iglob|type|context|max-count|files))\\s)[^\\s;&|]*)){0,8}\\s+(?:(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*)\\s+|--files\\s+)[\"']?[\\w@$/~])(?![^;&|\\n]*[\\s\"'/]\\.[a-z])(?![^;&|\\n]*\\s(?:--hidden|--no-ignore\\S*|-[a-zA-Z.]*[u.][a-zA-Z.]*)(?=\\s|$))",
       "message": "rg skips hidden and gitignored paths, which is where agent notes usually live (.agent/, docs kept out of git). Zero matches there does not mean undocumented. Add --hidden, or -uu to include ignored files too."
     },
     {

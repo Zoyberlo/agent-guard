@@ -21,6 +21,6 @@ they came out.
 | [2026-12-22-writing-skills.md](2026-12-22-writing-skills.md) | Where the `skills` add-on's rules come from, and what they say about 173 real skills. |
 | [2026-12-22-skill-loading.md](2026-12-22-skill-loading.md) | What hooks receive when a skill is loaded, by the model, the owner or a subagent, and `requiresSkill` on a live session. |
 | [live-skill-probe.sh](live-skill-probe.sh) | Re-runs the `requiresSkill` sessions, for a few cents each: `bash docs/research/live-skill-probe.sh`. |
-| [2026-12-21-bench-pilot.md](2026-12-21-bench-pilot.md) | The bench's first rounds on ten real tasks, aggregate only: what the `standard` guard costs, and a project's context files. |
+| [2026-12-21-bench-pilot.md](2026-12-21-bench-pilot.md) | The bench's first rounds on ten real tasks, aggregate only: what the `standard` guard costs, a project's context files, and the same files cut short. |
 
 A new round of research goes in as `YYYY-MM-DD-…` files beside these, with its own verification.

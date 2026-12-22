@@ -26,6 +26,8 @@ const RUN = R`(?:(?:[A-Za-z_]\w*=\S*|then|do|else|eval|!|` + BIN + R`(?:sudo|doa
 const P = R`(?:^|[;&|({\n"'` + '`' + R`]|\$\()\s*` + RUN + '(?:' + VIA + RUN + R`)?\\?` + BIN;
 // git with the global options that push the verb out of reach of a naive pattern.
 const G = R`git(?:\.exe)?["']?(?:\s+(?:-[Cc]\s*\S+|--(?:git-dir|work-tree|namespace)(?:=\S+|\s+\S+)|--[\w-]+(?:=\S+)?|-[pP]))*\s+`;
+// rg's options, those that take a value with it, so that what follows is the pattern and then the paths.
+const RG_OPTS = R`(?:\s+(?:(?:-[gtTABCm]|--(?:glob|iglob|type|context|max-count))\s+` + ARG + R`|-(?!(?:[gtTABCm]|-(?:glob|iglob|type|context|max-count|files))\s)[^\s;&|]*)){0,8}`;
 const SH = ['Bash', 'PowerShell'];
 const B = R`(?:\b|(?<=\\[nrt]))`;
 const WRITTEN = R`"(?:new_string|content)":"(?:[^"\\]|\\.)*`;
@@ -852,7 +854,9 @@ preset('standard', {
       id: 'rg-misses-hidden',
       action: 'warn',
       tools: SH,
-      commandRegex: R`\brg\b(?![^;&|\n]*\s(?:--hidden|--no-ignore\S*|-[a-zA-Z.]*[u.][a-zA-Z.]*)(?=\s|$))`,
+      // Quiet where nothing hidden is missed: a file or directory is named after the pattern, a dot
+      // directory is named, or rg reads a pipe.
+      commandRegex: R`(?<!\|\s*)\brg\b(?!` + RG_OPTS + R`\s+(?:` + ARG + R`\s+|--files\s+)["']?[\w@$/~])(?![^;&|\n]*[\s"'/]\.[a-z])(?![^;&|\n]*\s(?:--hidden|--no-ignore\S*|-[a-zA-Z.]*[u.][a-zA-Z.]*)(?=\s|$))`,
       message: 'rg skips hidden and gitignored paths, which is where agent notes usually live (.agent/, docs kept out of git). Zero matches there does not mean undocumented. Add --hidden, or -uu to include ignored files too.',
     },
     {
@@ -1271,6 +1275,14 @@ preset('standard', {
   quiet('a vendored migration', edit('/p/backend/vendor/acme/pkg/database/migrations/x.php')),
 
   hit('rg from the root', bash('rg -n "useAuthStore"'), 'rg-misses-hidden', 'warn'),
+  hit('rg here, by a dot', bash('cd backend; rg -l "PageDivision" . --glob "!vendor"'), 'rg-misses-hidden', 'warn'),
+  hit('rg with a glob', bash("rg -g '*.md' -n deploy | head"), 'rg-misses-hidden', 'warn'),
+  hit('rg of the whole list of files', bash('rg --files | sort'), 'rg-misses-hidden', 'warn'),
+  quiet('rg in one file', bash('rg -n "function |summary" $f')),
+  quiet('rg in a named directory', bash('cd frontend; rg -il "table-?sheet" src test* 2>/dev/null | head -30')),
+  quiet('rg with a glob, in a directory', bash("rg -n -g '*.php' deploy app/Services")),
+  quiet('rg that names the hidden directory', bash('rg -l PageDivision . ../.agent')),
+  quiet('rg on a pipe', bash('git ls-files | rg PageDivision')),
   quiet('rg --hidden', bash('rg --hidden -n useAuthStore')),
   quiet('rg -uu', bash('rg -uu -n useAuthStore')),
   quiet('grep -r', bash('grep -rn useAuthStore .')),

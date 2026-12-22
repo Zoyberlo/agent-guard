@@ -181,8 +181,11 @@ Done so far:
   middle difficulty, since seven tasks were always solved and three never.
 - [x] A project's own context files against none ([results](docs/research/2026-12-21-bench-pilot.md)):
   `CLAUDE.md`, `AGENTS.md` and the knowledge base they point to cost a median 82% more per run
-  (p < 0.001, 19 pairs, stopped at seven tasks), with the same tasks solved. Open: which part of
-  them pays for itself.
+  (p < 0.001, 19 pairs, stopped at seven tasks), with the same tasks solved.
+- [x] The same files cut from 13.6 KB to 1.7 KB, the rest in three skills, with the guard: every task
+  solved in both arms, a median 16% cheaper (p = 0.08, ten pairs). The saving was the manual-check page
+  the full files ask for, not the shorter text. So a move settles which work a project's files should
+  ask for, before how long they are.
 - A round is run only when a decision on the main items waits on its answer: every session spends
   the owner's subscription limit. The open questions above wait until one does. A round goes in steps: five tasks at two runs each,
   stopped when every task points the same way. More tasks, not more runs per task.
