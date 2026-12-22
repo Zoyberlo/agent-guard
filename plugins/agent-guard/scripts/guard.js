@@ -28,6 +28,7 @@ const text = (rule) => `agent-guard [${rule.id || 'unnamed'}]: ${rule.message}`;
 // One line per verdict. A command can run to pages and carry newlines, which would split a line
 // of the log into several; the log is for counting verdicts, not for replaying calls.
 function log(verdict, id, subject) {
+  if (process.env.AGENT_GUARD_CHECK === '1') return; // check.js asking: a case is not a call
   try {
     const line = [new Date().toISOString(), verdict, id || 'unnamed', subject.replace(/\s+/g, ' ').slice(0, 300)];
     fs.appendFileSync(path.join(projectDir, '.claude', 'agent-guard.log'), line.join('\t') + '\n');

@@ -69,7 +69,7 @@
       "id": "test-file-deleted",
       "action": "warn",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:(?:[A-Za-z_]\\w*=\\S*|then|do|else|eval|!|(?:/(?:usr/)?(?:local/)?s?bin/)?(?:sudo|doas|time|exec|command|env|nohup|setsid|timeout|nice|ionice|stdbuf|xargs)(?:\\s+(?:-[ugDRTUICd]\\s+[^\\s;&|]+|-s\\s+[A-Z]+(?=\\s)|-(?![ugDRTUICd]\\s)[^\\s;&|]*|\\d[^\\s;&|]*)){0,6})\\s+){0,8}(?:(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)(?:(?:[A-Za-z_]\\w*=\\S*|then|do|else|eval|!|(?:/(?:usr/)?(?:local/)?s?bin/)?(?:sudo|doas|time|exec|command|env|nohup|setsid|timeout|nice|ionice|stdbuf|xargs)(?:\\s+(?:-[ugDRTUICd]\\s+[^\\s;&|]+|-s\\s+[A-Z]+(?=\\s)|-(?![ugDRTUICd]\\s)[^\\s;&|]*|\\d[^\\s;&|]*)){0,6})\\s+){0,8})?\\\\?(?:/(?:usr/)?(?:local/)?s?bin/)?(?:git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+rm|rm|del|erase|Remove-Item|ri)\\b[^;&|\\n]*\\s[\"']?[^\\s;&|\"']*(?:(?:^|/)(?:tests?|__tests__|specs?)/[^\\s;&|\"']+\\.\\w+|[._-](?:test|spec)\\.\\w+|_test\\.(?:go|py)|/test_[^/\\s;&|\"']+\\.py|Test\\.(?:php|java|kt|cs))(?=[\"'\\s;&|)]|$)",
+      "commandRegex": "(?:^|[;&|({\\n\"'`]|\\$\\()\\s*(?:(?:[A-Za-z_]\\w*=\\S*|then|do|else|eval|!|(?:/(?:usr/)?(?:local/)?s?bin/)?(?:sudo|doas|time|exec|command|env|nohup|setsid|timeout|nice|ionice|stdbuf|xargs)(?:\\s+(?:-[ugDRTUICd]\\s+[^\\s;&|]+|-s\\s+[A-Z]+(?=\\s)|-(?![ugDRTUICd]\\s)[^\\s;&|]*|\\d[^\\s;&|]*)){0,6})\\s+){0,8}(?:(?:wsl(?:\\.exe)?(?:\\s+~)?(?:\\s+-[\\w-]+(?:\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*))?)*?\\s+(?:(?:-e|--exec|--)\\s+)?|cmd(?:\\.exe)?(?:\\s+/[a-zA-Z]\\S*)*?\\s+/[cCkK]\\s+)(?:(?:[A-Za-z_]\\w*=\\S*|then|do|else|eval|!|(?:/(?:usr/)?(?:local/)?s?bin/)?(?:sudo|doas|time|exec|command|env|nohup|setsid|timeout|nice|ionice|stdbuf|xargs)(?:\\s+(?:-[ugDRTUICd]\\s+[^\\s;&|]+|-s\\s+[A-Z]+(?=\\s)|-(?![ugDRTUICd]\\s)[^\\s;&|]*|\\d[^\\s;&|]*)){0,6})\\s+){0,8})?\\\\?(?:/(?:usr/)?(?:local/)?s?bin/)?(?:git(?:\\.exe)?[\"']?(?:\\s+(?:-[Cc]\\s*\\S+|--(?:git-dir|work-tree|namespace)(?:=\\S+|\\s+\\S+)|--[\\w-]+(?:=\\S+)?|-[pP]))*\\s+rm|rm|del|erase|Remove-Item|ri)\\b[^;&|\\n]*\\s[\"']?(?!/tmp/|[^\\s;&|\"']*(?:[Pp]robe|[Tt]mp|[Dd]ebug|[Ss]cratch))[^\\s;&|\"']*(?:(?:^|/)(?:tests?|__tests__|specs?)/[^\\s;&|\"']+\\.\\w+|[._-](?:test|spec)\\.\\w+|_test\\.(?:go|py)|/test_[^/\\s;&|\"']+\\.py|Test\\.(?:php|java|kt|cs))(?=[\"'\\s;&|)]|$)",
       "message": "This deletes a test file. Fewer tests pass more easily, and that is not a fix. If the test is obsolete, say which behaviour it covered and why that behaviour is gone."
     },
     {
@@ -234,13 +234,6 @@
       "message": "A heredoc that embeds source with backslash escapes is mangled on the way in on some setups (seen with Git Bash on Windows): \\\\n arrives as a real newline, and the file it writes has unterminated strings. That broke a test module and a library function four times. Write such content with the Write or Edit tool, then grep the result for the escape you meant."
     },
     {
-      "id": "scratch-in-tmp",
-      "action": "warn",
-      "tools": ["Bash", "PowerShell"],
-      "commandRegex": "--(?:out(?:put)?(?:-dir)?|work(?:dir|-dir)?|store|cache-dir|dest(?:ination)?)(?:=|\\s+)[\"']?/tmp/",
-      "message": "/tmp is wiped on restarts and upgrades. WSL emptied it mid-session once and took two oracles and every result file with it. Put anything that took minutes to build in a scratch directory under your home instead."
-    },
-    {
       "id": "pkill-self-match",
       "action": "warn",
       "tools": ["Bash", "PowerShell"],
@@ -264,70 +257,6 @@
       "message": "Git Bash rewrites an argument that looks like a POSIX path before a Windows program sees it: /home/me given to wsl.exe becomes C:/Program Files/Git/home/me, and an installer's /S switch became a path, so its window opened on the owner's screen. Prefix the command with MSYS_NO_PATHCONV=1, or pass the path inside the script the program runs."
     },
     {
-      "id": "scripted-edit",
-      "action": "warn",
-      "tools": ["Bash", "PowerShell"],
-      "commandRegex": "\\bsed\\b[^;&|\\n]*\\s(?:-[a-zA-Z]*i[a-zA-Z]*|--in-place)\\b|\\bperl\\b[^;&|\\n]*\\s-[a-zA-Z]*i|\\s-replace\\b[^\\n]*\\|\\s*(?:Set-Content|Out-File)\\b",
-      "message": "An edit made by a script goes past the editor's checks and asserts nothing about what it matched. One such cut ate about 85 lines in a folder with no git to undo it; a .replace() doubled a 946-line file. Use the Edit tool, or make the script fail unless it matched exactly once."
-    },
-    {
-      "id": "powershell-encoding",
-      "env": "windows",
-      "action": "warn",
-      "tools": ["PowerShell"],
-      "commandRegex": "(?:\\bOut-File\\b|\\bSet-Content\\b|\\bAdd-Content\\b|(?<![\\d&])>>?)\\s*(?:-\\w+\\s+)*[\"']?[^\\s;|\"']*\\.(?:json|properties|ya?ml|xml|ini|toml|csv|txt|md|gradle|cfg|conf|ps1)\\b",
-      "message": "Windows PowerShell 5.1 writes UTF-16 with > and Out-File, the ANSI code page with Set-Content, and a BOM with -Encoding utf8. A BOM in local.properties gave \"SDK location not found\"; a manifest with one was never read, and every consent in it was lost. Write the file with the Write tool, or with [IO.File]::WriteAllText(path, text), which writes UTF-8 without a BOM."
-    },
-    {
-      "id": "zip-backslashes",
-      "action": "warn",
-      "tools": ["PowerShell"],
-      "commandRegex": "\\bCompress-Archive\\b|\\bZipFile\\]::CreateFromDirectory\\b",
-      "message": "Windows PowerShell 5.1 writes backslashes into zip entry names, and tools that follow the zip format refuse them: every zipped plugin built this way was rejected. Use tar -a -c -f out.zip (bsdtar), 7-Zip, or a script that names entries with forward slashes."
-    },
-    {
-      "id": "synthetic-input",
-      "action": "warn",
-      "tools": ["Bash", "PowerShell"],
-      "commandRegex": "\\bSendKeys\\b|\\bkeybd_event\\b|\\bSendInput\\b|\\bSetCursorPos\\b|\\bmouse_event\\b|\\bxdotool\\b|\\bnircmd(?:\\.exe)?\\s+(?:sendkey|sendmouse)\\b",
-      "message": "Synthetic keys and clicks go to whatever window is in front, and that may be the owner's. Drive the program through its own interface (a CLI, an API, its automation hooks), or ask the owner to do the step."
-    },
-    {
-      "id": "swallowed-error",
-      "action": "warn",
-      "pathRegex": "^(?!.*/(?:node_modules|vendor|dist|build|\\.venv|venv|storage|\\.quasar|\\.next|target)/)(?!.*/(?:[Tt]e?mp|scratchpad)/).*\\.(?:php|go|sql|js|mjs|cjs|ts|tsx|jsx|vue|svelte|css|scss|sass|less|py|rb|rs|java|kt|kts|cs|swift|dart|sh|ps1|bat|json|neon|xml|ya?ml|toml|ini|html?|svg|tmpl|twig)$",
-      "contentRegex": "\"(?:new_string|content)\":\"(?:[^\"\\\\]|\\\\.)*(?:\\b|(?<=\\\\[nrt]))(?:catch\\s*(?:\\([^)]*\\))?\\s*\\{(?:\\s|\\\\[nrt])*\\}|except(?:\\s+[\\w.]+(?:\\s+as\\s+\\w+)?)?\\s*:(?:\\s|\\\\[nrt])*pass\\b)",
-      "message": "An empty catch turns a failure into silence. A read that failed came back as \"empty\", and the next save wrote one line over 500 translations. Handle the error, or let it propagate; if ignoring it really is right, say why in the block."
-    },
-    {
-      "id": "silenced-install",
-      "action": "warn",
-      "tools": ["Bash", "PowerShell"],
-      "commandRegex": "\\b(?:pip3?|npm|pnpm|yarn|cargo|dotnet|composer|apt(?:-get)?|choco|winget)(?:\\.exe)?(?:\\s+-\\S+(?:\\s+(?!(?:install|add|restore|ci|require|update)\\b)[^-\\s;&|]\\S*)?)*\\s+(?:install|add|restore|ci|require|update)\\b[^;&\\n]*(?:\\|\\s*Out-Null\\b|>\\s*\\$null\\b|>\\s*/dev/null\\s+2>&1|&>\\s*/dev/null|2>&1\\s*>\\s*/dev/null)",
-      "message": "This throws away the output of an install, so a failure looks like a success. A pip failure swallowed by Out-Null once shipped a package with no Python in it. Keep the output (to a log file if it is long) and check the exit code."
-    },
-    {
-      "id": "gitignore-inline-comment",
-      "action": "warn",
-      "pathRegex": "/\\.gitignore$",
-      "contentRegex": "(?:\"(?:new_string|content)\":\"|\\\\n)(?![#\\\\\"])(?:[^\"\\\\]|\\\\[^n])*? #",
-      "message": ".gitignore has no inline comments: in \"dist/ # build output\" the # and everything after it are part of the pattern, so it matches nothing. Put the comment on its own line. While you are here: an unanchored dir/ also matches src/dir/; anchor it as /dir/ if only the top one is meant. That once kept a source folder out of the first commit."
-    },
-    {
-      "id": "nul-redirect",
-      "action": "warn",
-      "tools": ["Bash"],
-      "commandRegex": "(?:^|[\\s;&|])[12&]?>>?\\s*[Nn][Uu][Ll](?![\\w.])",
-      "message": "In Bash, nul is not the null device: write to /dev/null. A file named nul is a device name on Windows and is hard to delete."
-    },
-    {
-      "id": "formatter-whole-tree",
-      "action": "warn",
-      "tools": ["Bash", "PowerShell"],
-      "commandRegex": "\\bpint\\b(?![^;&|\\n]*(?:--dirty|--test|\\s[\\w./-]+\\.php\\b))|\\b(?:black|ruff\\s+format|gofmt\\s+-\\w*w|go\\s+fmt|prettier\\b(?=[^;&|\\n]*--write)|eslint\\b(?=[^;&|\\n]*--fix)|php-cs-fixer\\s+fix|rubocop\\s+-a\\w*)[^;&|\\n]*\\s\\.(?:/\\.\\.\\.)?(?=[\"'\\s;&|)]|$)|\\b(?:npm|pnpm|yarn)\\s+(?:run\\s+)?(?:format|lint:fix|fix)\\b",
-      "message": "A formatter or autofixer run on the whole tree rewrites files this change never touched, and the diff stops showing what changed: it added 24 unrelated files once. Run it on the files you changed (pint --dirty, prettier --write <files>)."
-    },
-    {
       "id": "analyzer-baseline",
       "action": "warn",
       "pathRegex": "/(?:phpstan-baseline\\.neon|psalm-baseline\\.xml|\\.rubocop_todo\\.yml|\\.betterer\\.results|eslint-baseline\\.json|detekt-baseline\\.xml|lint-baseline\\.xml)$",
@@ -336,16 +265,9 @@
     {
       "id": "suppression-added",
       "action": "warn",
-      "pathRegex": "^(?!.*/(?:[Tt]e?mp|scratchpad)/)",
+      "pathRegex": "^(?!.*/(?:[Tt]e?mp|scratchpad)/)(?!.*\\.(?:mdx?|txt|rst|adoc)$)",
       "contentRegex": "^(?![\\s\\S]*?\"old_string\":\"(?:[^\"\\\\]|\\\\.)*?(?:@phpstan-ignore|@psalm-suppress|@ts-ignore|@ts-nocheck|eslint-disable|//\\s*nolint|#\\s*noqa|#\\s*type:\\s*ignore|markTestSkipped|markTestIncomplete|@SuppressWarnings|@Disabled\\b|@Ignore\\b|#\\[ignore\\]|@pytest\\.mark\\.(?:skip|xfail)\\b|\\bpytest\\.skip\\(|@unittest\\.skip|->skip\\((?=\\)|\\\\?[\"'])|(?:\\b|(?<=\\\\[nrt]))(?:t\\.Skip(?:Now|f)?\\(|(?:it|test|describe|context)\\.(?:skip|only)\\()|(?:(?<=^|[^.\\w$])|(?<=\\\\[nrt]))(?:xit|xtest|xdescribe|fit|fdescribe)\\())[\\s\\S]*?\"(?:new_string|content)\":\"(?:[^\"\\\\]|\\\\.)*(?:@phpstan-ignore|@psalm-suppress|@ts-ignore|@ts-nocheck|eslint-disable|//\\s*nolint|#\\s*noqa|#\\s*type:\\s*ignore|markTestSkipped|markTestIncomplete|@SuppressWarnings|@Disabled\\b|@Ignore\\b|#\\[ignore\\]|@pytest\\.mark\\.(?:skip|xfail)\\b|\\bpytest\\.skip\\(|@unittest\\.skip|->skip\\((?=\\)|\\\\?[\"'])|(?:\\b|(?<=\\\\[nrt]))(?:t\\.Skip(?:Now|f)?\\(|(?:it|test|describe|context)\\.(?:skip|only)\\()|(?:(?<=^|[^.\\w$])|(?<=\\\\[nrt]))(?:xit|xtest|xdescribe|fit|fdescribe)\\()",
       "message": "This silences a check instead of satisfying it: an ignore comment, a skipped or expected-to-fail test, or an .only that quietly drops every other test in the file. A new warning is fixed, not silenced, and an agreed test is not bent to pass. If the check is wrong, say so and leave the decision to the owner."
-    },
-    {
-      "id": "dependency-upgrade",
-      "action": "warn",
-      "tools": ["Bash", "PowerShell"],
-      "commandRegex": "\\b(?:npm|pnpm)\\s+(?:update|upgrade|up)\\b|\\bnpm\\s+audit\\s+fix\\b|\\byarn\\s+(?:upgrade|up)\\b|\\bcomposer\\s+(?:update|upgrade|u)\\b(?!\\s+[\\w-]+/[\\w-]+)|\\bgo\\s+get\\s+(?:-\\w+\\s+)*-u\\b|\\bpip3?\\s+install\\b[^;&|\\n]*\\s(?:-U|--upgrade)\\b|\\bbundle\\s+update\\b|\\bcargo\\s+update\\b(?!\\s+-p)|\\bncu\\s+-u\\b",
-      "message": "This moves dependencies the change did not ask to move. A minor version once shipped a stylesheet the build rejected, and another changed the HTML the app stores. Upgrade on purpose, one package at a time, with the owner."
     },
     {
       "id": "migration-edit",
@@ -353,13 +275,6 @@
       "tools": ["Edit"],
       "pathRegex": "^(?!.*/(?:node_modules|vendor|dist|build|\\.venv|venv|storage|\\.quasar|\\.next|target)/)(?:.*/(?:migrations|migrate)/[^/]+\\.(?:php|py|sql|go|rb|ts|js)$|.*/alembic/versions/[^/]+\\.py$)",
       "message": "Migrations run forward only. Editing one that has already run changes nothing in the databases that ran it, and they drift from fresh ones. Add a new migration instead, and drop or rename a column only a release after the code stopped using it."
-    },
-    {
-      "id": "rg-misses-hidden",
-      "action": "warn",
-      "tools": ["Bash", "PowerShell"],
-      "commandRegex": "(?<!\\|\\s*)\\brg\\b(?!(?:\\s+(?:(?:-[gtTABCm]|--(?:glob|iglob|type|context|max-count))\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*)|-(?!(?:[gtTABCm]|-(?:glob|iglob|type|context|max-count|files))\\s)[^\\s;&|]*)){0,8}\\s+(?:(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*)\\s+|--files\\s+)[\"']?[\\w@$/~])(?![^;&|\\n]*[\\s\"'/]\\.[a-z])(?![^;&|\\n]*\\s(?:--hidden|--no-ignore\\S*|-[a-zA-Z.]*[u.][a-zA-Z.]*)(?=\\s|$))",
-      "message": "rg skips hidden and gitignored paths, which is where agent notes usually live (.agent/, docs kept out of git). Zero matches there does not mean undocumented. Add --hidden, or -uu to include ignored files too."
     },
     {
       "id": "guard-itself",

@@ -1045,6 +1045,21 @@ check('hooks: node is started by itself, with no shell to lose an exit code or a
     h.command === 'node' && h.args.length === 1 && fs.existsSync(h.args[0].replace('${CLAUDE_PLUGIN_ROOT}', path.join(__dirname, '..'))));
 });
 
+check('check.js: the cases it asks about stay out of the project\'s log', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-guard-log-'));
+  fs.mkdirSync(path.join(dir, '.claude'));
+  fs.writeFileSync(path.join(dir, '.claude', 'agent-guard.json'), JSON.stringify({ rules: [{ id: 'no-x', tools: ['Bash'], commandRegex: '\\bxx\\b', message: 'm' }] }));
+  fs.writeFileSync(path.join(dir, '.claude', 'agent-guard.cases.json'), JSON.stringify([{ label: 'x', payload: { tool_name: 'Bash', tool_input: { command: 'xx' } }, expect: 'no-x' }]));
+  const env = { ...process.env, CLAUDE_PROJECT_DIR: dir };
+  const checked = spawnSync(process.execPath, [path.join(__dirname, 'check.js')], { encoding: 'utf8', env });
+  const log = path.join(dir, '.claude', 'agent-guard.log');
+  const quiet = !fs.existsSync(log);
+  spawnSync(process.execPath, [path.join(__dirname, 'guard.js')], { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'xx' } }), env });
+  const kept = fs.existsSync(log);
+  fs.rmSync(dir, { recursive: true, force: true });
+  return checked.status === 0 && quiet && kept;
+});
+
 check('samples: a call for every alternative of a pattern, or a word that it could not be done', () => {
   const { patternStrings } = require('./samples');
   const git = patternStrings('\\bgit\\s+(add|commit|push(?:\\s+--tags)?)\\b');

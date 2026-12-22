@@ -91,6 +91,8 @@ function fire(payload, loaded, env) {
       ...process.env,
       CLAUDE_PROJECT_DIR: projectDir,
       AGENT_GUARD_OFF: '',
+      // The log says what a rule did in real work. Cases in it would drown that out.
+      AGENT_GUARD_CHECK: '1',
       // The cases say what the rules do; a project in observe mode is checked as if it enforced.
       AGENT_GUARD_ENFORCE: '1',
       AGENT_GUARD_ENV: env,

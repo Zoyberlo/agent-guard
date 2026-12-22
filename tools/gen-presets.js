@@ -50,6 +50,8 @@ const ci = (w) => w.replace(/[A-Za-z]/g, (c) => '[' + c.toUpperCase() + c.toLowe
 const SILENCED = R`(?:@phpstan-ignore|@psalm-suppress|@ts-ignore|@ts-nocheck|eslint-disable|//\s*nolint|#\s*noqa|#\s*type:\s*ignore|markTestSkipped|markTestIncomplete|@SuppressWarnings|@Disabled\b|@Ignore\b|#\[ignore\]|@pytest\.mark\.(?:skip|xfail)\b|\bpytest\.skip\(|@unittest\.skip|->skip\((?=\)|\\?["'])|` + B + R`(?:t\.Skip(?:Now|f)?\(|(?:it|test|describe|context)\.(?:skip|only)\()|(?:(?<=^|[^.\w$])|(?<=\\[nrt]))(?:xit|xtest|xdescribe|fit|fdescribe)\()`;
 // A test file, in the conventions of the languages the presets know.
 const TEST_FILE = R`(?:^|/)(?:tests?|__tests__|specs?)/[^\s;&|"']+\.\w+|[._-](?:test|spec)\.\w+|_test\.(?:go|py)|/test_[^/\s;&|"']+\.py|Test\.(?:php|java|kt|cs)`;
+// Not a test somebody wrote to keep: a probe the agent made for itself and is clearing away.
+const OWN_PROBE = R`(?!/tmp/|[^\s;&|"']*(?:[Pp]robe|[Tt]mp|[Dd]ebug|[Ss]cratch))`;
 // A file that holds secrets: an environment file (not its example), a key or keystore, SSH keys,
 // and the credential files of git, npm, PyPI, AWS, Docker, Kubernetes and Google service accounts.
 const SECRET_PATH = R`(?:[^\s;&|"'@<]*[\\/])?(?:\.env(?:\.(?!(?:example|sample|dist|template)\b)[\w.-]+)?|[\w.-]*\.(?:pem|key|p12|pfx|jks|keystore)|id_(?:rsa|dsa|ecdsa|ed25519)|credentials(?:\.json)?|\.npmrc|\.pypirc|\.netrc|\.git-credentials|service-account[\w.-]*\.json|\.kube[\\/]config|\.docker[\\/]config\.json)(?=["'\s;&|)]|$)`;
@@ -557,7 +559,7 @@ preset('standard', {
       id: 'test-file-deleted',
       action: 'warn',
       tools: SH,
-      commandRegex: P + R`(?:` + G + R`rm|rm|del|erase|Remove-Item|ri)\b[^;&|\n]*\s["']?[^\s;&|"']*(?:` + TEST_FILE + R`)(?=["'\s;&|)]|$)`,
+      commandRegex: P + R`(?:` + G + R`rm|rm|del|erase|Remove-Item|ri)\b[^;&|\n]*\s["']?` + OWN_PROBE + R`[^\s;&|"']*(?:` + TEST_FILE + R`)(?=["'\s;&|)]|$)`,
       message: 'This deletes a test file. Fewer tests pass more easily, and that is not a fix. If the test is obsolete, say which behaviour it covered and why that behaviour is gone.',
     },
     {
@@ -730,13 +732,6 @@ preset('standard', {
       message: 'A heredoc that embeds source with backslash escapes is mangled on the way in on some setups (seen with Git Bash on Windows): \\\\n arrives as a real newline, and the file it writes has unterminated strings. That broke a test module and a library function four times. Write such content with the Write or Edit tool, then grep the result for the escape you meant.',
     },
     {
-      id: 'scratch-in-tmp',
-      action: 'warn',
-      tools: SH,
-      commandRegex: R`--(?:out(?:put)?(?:-dir)?|work(?:dir|-dir)?|store|cache-dir|dest(?:ination)?)(?:=|\s+)["']?/tmp/`,
-      message: '/tmp is wiped on restarts and upgrades. WSL emptied it mid-session once and took two oracles and every result file with it. Put anything that took minutes to build in a scratch directory under your home instead.',
-    },
-    {
       id: 'pkill-self-match',
       action: 'warn',
       tools: SH,
@@ -760,70 +755,6 @@ preset('standard', {
       message: 'Git Bash rewrites an argument that looks like a POSIX path before a Windows program sees it: /home/me given to wsl.exe becomes C:/Program Files/Git/home/me, and an installer\'s /S switch became a path, so its window opened on the owner\'s screen. Prefix the command with MSYS_NO_PATHCONV=1, or pass the path inside the script the program runs.',
     },
     {
-      id: 'scripted-edit',
-      action: 'warn',
-      tools: SH,
-      commandRegex: R`\bsed\b[^;&|\n]*\s(?:-[a-zA-Z]*i[a-zA-Z]*|--in-place)\b|\bperl\b[^;&|\n]*\s-[a-zA-Z]*i|\s-replace\b[^\n]*\|\s*(?:Set-Content|Out-File)\b`,
-      message: 'An edit made by a script goes past the editor\'s checks and asserts nothing about what it matched. One such cut ate about 85 lines in a folder with no git to undo it; a .replace() doubled a 946-line file. Use the Edit tool, or make the script fail unless it matched exactly once.',
-    },
-    {
-      id: 'powershell-encoding',
-      env: 'windows',
-      action: 'warn',
-      tools: ['PowerShell'],
-      commandRegex: R`(?:\bOut-File\b|\bSet-Content\b|\bAdd-Content\b|(?<![\d&])>>?)\s*(?:-\w+\s+)*["']?[^\s;|"']*\.(?:json|properties|ya?ml|xml|ini|toml|csv|txt|md|gradle|cfg|conf|ps1)\b`,
-      message: 'Windows PowerShell 5.1 writes UTF-16 with > and Out-File, the ANSI code page with Set-Content, and a BOM with -Encoding utf8. A BOM in local.properties gave "SDK location not found"; a manifest with one was never read, and every consent in it was lost. Write the file with the Write tool, or with [IO.File]::WriteAllText(path, text), which writes UTF-8 without a BOM.',
-    },
-    {
-      id: 'zip-backslashes',
-      action: 'warn',
-      tools: ['PowerShell'],
-      commandRegex: R`\bCompress-Archive\b|\bZipFile\]::CreateFromDirectory\b`,
-      message: 'Windows PowerShell 5.1 writes backslashes into zip entry names, and tools that follow the zip format refuse them: every zipped plugin built this way was rejected. Use tar -a -c -f out.zip (bsdtar), 7-Zip, or a script that names entries with forward slashes.',
-    },
-    {
-      id: 'synthetic-input',
-      action: 'warn',
-      tools: SH,
-      commandRegex: R`\bSendKeys\b|\bkeybd_event\b|\bSendInput\b|\bSetCursorPos\b|\bmouse_event\b|\bxdotool\b|\bnircmd(?:\.exe)?\s+(?:sendkey|sendmouse)\b`,
-      message: 'Synthetic keys and clicks go to whatever window is in front, and that may be the owner\'s. Drive the program through its own interface (a CLI, an API, its automation hooks), or ask the owner to do the step.',
-    },
-    {
-      id: 'swallowed-error',
-      action: 'warn',
-      pathRegex: '^' + VENDORED + SCRATCH + R`.*\.(?:` + CODE_EXT + R`)$`,
-      contentRegex: WRITTEN + B + R`(?:catch\s*(?:\([^)]*\))?\s*\{(?:\s|\\[nrt])*\}|except(?:\s+[\w.]+(?:\s+as\s+\w+)?)?\s*:(?:\s|\\[nrt])*pass\b)`,
-      message: 'An empty catch turns a failure into silence. A read that failed came back as "empty", and the next save wrote one line over 500 translations. Handle the error, or let it propagate; if ignoring it really is right, say why in the block.',
-    },
-    {
-      id: 'silenced-install',
-      action: 'warn',
-      tools: SH,
-      commandRegex: R`\b(?:pip3?|npm|pnpm|yarn|cargo|dotnet|composer|apt(?:-get)?|choco|winget)(?:\.exe)?(?:\s+-\S+(?:\s+(?!(?:install|add|restore|ci|require|update)\b)[^-\s;&|]\S*)?)*\s+(?:install|add|restore|ci|require|update)\b[^;&\n]*(?:\|\s*Out-Null\b|>\s*\$null\b|>\s*/dev/null\s+2>&1|&>\s*/dev/null|2>&1\s*>\s*/dev/null)`,
-      message: 'This throws away the output of an install, so a failure looks like a success. A pip failure swallowed by Out-Null once shipped a package with no Python in it. Keep the output (to a log file if it is long) and check the exit code.',
-    },
-    {
-      id: 'gitignore-inline-comment',
-      action: 'warn',
-      pathRegex: R`/\.gitignore$`,
-      contentRegex: R`(?:"(?:new_string|content)":"|\\n)(?![#\\"])(?:[^"\\]|\\[^n])*? #`,
-      message: '.gitignore has no inline comments: in "dist/ # build output" the # and everything after it are part of the pattern, so it matches nothing. Put the comment on its own line. While you are here: an unanchored dir/ also matches src/dir/; anchor it as /dir/ if only the top one is meant. That once kept a source folder out of the first commit.',
-    },
-    {
-      id: 'nul-redirect',
-      action: 'warn',
-      tools: ['Bash'],
-      commandRegex: R`(?:^|[\s;&|])[12&]?>>?\s*[Nn][Uu][Ll](?![\w.])`,
-      message: 'In Bash, nul is not the null device: write to /dev/null. A file named nul is a device name on Windows and is hard to delete.',
-    },
-    {
-      id: 'formatter-whole-tree',
-      action: 'warn',
-      tools: SH,
-      commandRegex: R`\bpint\b(?![^;&|\n]*(?:--dirty|--test|\s[\w./-]+\.php\b))|\b(?:black|ruff\s+format|gofmt\s+-\w*w|go\s+fmt|prettier\b(?=[^;&|\n]*--write)|eslint\b(?=[^;&|\n]*--fix)|php-cs-fixer\s+fix|rubocop\s+-a\w*)[^;&|\n]*\s\.(?:/\.\.\.)?(?=["'\s;&|)]|$)|\b(?:npm|pnpm|yarn)\s+(?:run\s+)?(?:format|lint:fix|fix)\b`,
-      message: 'A formatter or autofixer run on the whole tree rewrites files this change never touched, and the diff stops showing what changed: it added 24 unrelated files once. Run it on the files you changed (pint --dirty, prettier --write <files>).',
-    },
-    {
       id: 'analyzer-baseline',
       action: 'warn',
       pathRegex: R`/(?:phpstan-baseline\.neon|psalm-baseline\.xml|\.rubocop_todo\.yml|\.betterer\.results|eslint-baseline\.json|detekt-baseline\.xml|lint-baseline\.xml)$`,
@@ -832,16 +763,9 @@ preset('standard', {
     {
       id: 'suppression-added',
       action: 'warn',
-      pathRegex: '^' + SCRATCH,
+      pathRegex: '^' + SCRATCH + R`(?!.*\.(?:mdx?|txt|rst|adoc)$)`,
       contentRegex: R`^(?![\s\S]*?"old_string":"(?:[^"\\]|\\.)*?` + SILENCED + R`)[\s\S]*?` + WRITTEN + SILENCED,
       message: 'This silences a check instead of satisfying it: an ignore comment, a skipped or expected-to-fail test, or an .only that quietly drops every other test in the file. A new warning is fixed, not silenced, and an agreed test is not bent to pass. If the check is wrong, say so and leave the decision to the owner.',
-    },
-    {
-      id: 'dependency-upgrade',
-      action: 'warn',
-      tools: SH,
-      commandRegex: R`\b(?:npm|pnpm)\s+(?:update|upgrade|up)\b|\bnpm\s+audit\s+fix\b|\byarn\s+(?:upgrade|up)\b|\bcomposer\s+(?:update|upgrade|u)\b(?!\s+[\w-]+/[\w-]+)|\bgo\s+get\s+(?:-\w+\s+)*-u\b|\bpip3?\s+install\b[^;&|\n]*\s(?:-U|--upgrade)\b|\bbundle\s+update\b|\bcargo\s+update\b(?!\s+-p)|\bncu\s+-u\b`,
-      message: 'This moves dependencies the change did not ask to move. A minor version once shipped a stylesheet the build rejected, and another changed the HTML the app stores. Upgrade on purpose, one package at a time, with the owner.',
     },
     {
       id: 'migration-edit',
@@ -849,15 +773,6 @@ preset('standard', {
       tools: ['Edit'],
       pathRegex: '^' + VENDORED + R`(?:.*/(?:migrations|migrate)/[^/]+\.(?:php|py|sql|go|rb|ts|js)$|.*/alembic/versions/[^/]+\.py$)`,
       message: 'Migrations run forward only. Editing one that has already run changes nothing in the databases that ran it, and they drift from fresh ones. Add a new migration instead, and drop or rename a column only a release after the code stopped using it.',
-    },
-    {
-      id: 'rg-misses-hidden',
-      action: 'warn',
-      tools: SH,
-      // Quiet where nothing hidden is missed: a file or directory is named after the pattern, a dot
-      // directory is named, or rg reads a pipe.
-      commandRegex: R`(?<!\|\s*)\brg\b(?!` + RG_OPTS + R`\s+(?:` + ARG + R`\s+|--files\s+)["']?[\w@$/~])(?![^;&|\n]*[\s"'/]\.[a-z])(?![^;&|\n]*\s(?:--hidden|--no-ignore\S*|-[a-zA-Z.]*[u.][a-zA-Z.]*)(?=\s|$))`,
-      message: 'rg skips hidden and gitignored paths, which is where agent notes usually live (.agent/, docs kept out of git). Zero matches there does not mean undocumented. Add --hidden, or -uu to include ignored files too.',
     },
     {
       id: 'guard-itself',
@@ -977,6 +892,8 @@ preset('standard', {
   quiet('query builder skip', edit('/p/app/Repo.php', '$q->skip(10)->take(5);')),
   quiet('a word ending in it', edit('/p/src/cart.spec.ts', "const exit = await submit(form);")),
   hit('rm a test file', bash('rm tests/test_billing.py'), 'test-file-deleted', 'warn'),
+  quiet('rm its own probe', bash('cd backend && rm tests/Reports/TmpProbeTest.php')),
+  quiet('rm a file in /tmp', bash('rm -f /tmp/ci_test.txt')),
   hit('git rm a spec', bash('git rm src/cart.spec.ts'), 'test-file-deleted', 'warn'),
   hit('Remove-Item a PHP test', ps('Remove-Item tests\\Feature\\PlansTest.php'), 'test-file-deleted', 'warn'),
   quiet('rm a source file', bash('rm src/cart.ts')),
@@ -1116,11 +1033,6 @@ preset('standard', {
   hit('heredoc with \\\\n', bash("python - <<'PY'\nopen('x','w').write('a\\\\nb')\nPY"), 'heredoc-escapes', 'warn'),
   quiet('heredoc without escapes', bash("python - <<'PY'\nprint(1 + 1)\nPY")),
 
-  hit('--out /tmp', bash('repoatlas agentbench . --out /tmp/ab.json'), 'scratch-in-tmp', 'warn'),
-  hit('--output-dir=/tmp', bash('tool build --output-dir=/tmp/x'), 'scratch-in-tmp', 'warn'),
-  quiet('a log redirected to /tmp', bash('grep -rn useAuthStore frontend/src > /tmp/hits.txt 2>&1')),
-  quiet('--out under home', bash('repoatlas agentbench . --out ~/scratch/ab.json')),
-
   hit('a pgrep -f waiter', bash('while pgrep -f "artisan serve"; do sleep 1; done'), 'pkill-self-match', 'warn'),
   hit('pkill -f is killing by name too', bash("pkill -f 'some pattern'"), 'kill-by-name'),
   hit('pgrep -lf', bash('pgrep -lf vite'), 'pkill-self-match', 'warn'),
@@ -1202,56 +1114,9 @@ preset('standard', {
   quiet('MSYS_NO_PATHCONV set', bash('MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu --cd /home/me/app -e git status')),
   quiet('PowerShell does not rewrite', ps('wsl.exe -d Ubuntu --cd /home/me/app -e git status')),
 
-  hit('sed -i', bash("sed -i 's/a/b/' src/app.js"), 'scripted-edit', 'warn'),
-  hit('perl -pi', bash("perl -pi -e 's/a/b/' src/app.js"), 'scripted-edit', 'warn'),
-  hit('-replace into Set-Content', ps("(Get-Content a.ts) -replace 'x','y' | Set-Content a.ts"), 'scripted-edit', 'warn'),
-  quiet('sed -n', bash("sed -n '30,40p' src/app.js")),
-  quiet('sed -E to stdout', bash("echo a | sed -E 's/a/b/'")),
-
-  hit('Out-File json', ps("$cfg | ConvertTo-Json | Out-File config.json"), 'powershell-encoding', 'warn'),
-  hit('redirect into properties', ps("'sdk.dir=C:/sdk' > local.properties"), 'powershell-encoding', 'warn'),
-  hit('Set-Content yaml', ps('Set-Content -Path app.yml -Value $text'), 'powershell-encoding', 'warn'),
-  quiet('WriteAllText', ps("[IO.File]::WriteAllText('config.json', $json)")),
-  quiet('stderr to null', ps('git status 2> $null')),
-
-  hit('Compress-Archive', ps('Compress-Archive -Path dist\\* -DestinationPath plugin.zip'), 'zip-backslashes', 'warn'),
-  quiet('tar for zips', ps('tar -a -c -f plugin.zip -C dist .')),
-
-  hit('SendKeys', ps("$wsh.SendKeys('{ENTER}')"), 'synthetic-input', 'warn'),
-  hit('xdotool', bash('xdotool key ctrl+s'), 'synthetic-input', 'warn'),
-
-  hit('empty JS catch', edit('/p/src/load.js', 'try { read() } catch (e) {}'), 'swallowed-error', 'warn'),
-  hit('empty catch across lines', write('/p/src/load.ts', 'try {\n  read();\n} catch {\n}\n'), 'swallowed-error', 'warn'),
-  hit('except: pass', edit('/p/tools/a.py', 'try:\n    x()\nexcept Exception:\n    pass'), 'swallowed-error', 'warn'),
-  quiet('a catch that says why', edit('/p/src/load.js', 'try { read() } catch { /* optional file */ }')),
-  quiet('a catch that handles', edit('/p/src/load.js', 'try { read() } catch (e) { log(e); throw e; }')),
-
-  hit('pip into Out-Null', ps('pip install -r requirements.txt | Out-Null'), 'silenced-install', 'warn'),
-  hit('npm ci to /dev/null', bash('npm ci > /dev/null 2>&1'), 'silenced-install', 'warn'),
-  hit('npm --prefix ci silenced', bash('npm --prefix frontend ci &> /dev/null'), 'silenced-install', 'warn'),
-  quiet('install to a log', bash('npm ci > install.log 2>&1; echo $?')),
-
-  hit('inline comment in .gitignore', edit('/p/.gitignore', 'dist/ # build output'), 'gitignore-inline-comment', 'warn'),
-  hit('inline comment on a later line', write('/p/.gitignore', '# deps\nnode_modules/\n.env # local\n'), 'gitignore-inline-comment', 'warn'),
-  quiet('comments on their own lines', write('/p/.gitignore', '# deps\nnode_modules/\n# local\n.env\n')),
-
   quietOn('linux', 'adb with a device path, on Linux', bash('adb shell ls /sdcard/Download')),
   quietOn('wsl', 'an installer switch, inside WSL', bash('./setup.exe /S')),
-  quietOn('linux', 'a redirect in PowerShell 7 on Linux', ps("'sdk.dir=/sdk' > local.properties")),
   quietOn('wsl', 'heredoc with \\\\n, inside WSL', bash("python - <<'PY'\nopen('x','w').write('a\\\\nb')\nPY")),
-  hit('2>nul in bash', bash('rm build.log 2>nul'), 'nul-redirect', 'warn'),
-  quiet('2>/dev/null', bash('rm build.log 2>/dev/null')),
-  quiet('a nullable word', bash('echo nullable > notes.txt')),
-
-  hit('pint on everything', bash('./vendor/bin/pint'), 'formatter-whole-tree', 'warn'),
-  hit('prettier --write .', bash('npx prettier --write .'), 'formatter-whole-tree', 'warn'),
-  hit('go fmt ./...', bash('go fmt ./...'), 'formatter-whole-tree', 'warn'),
-  hit('npm run format', bash('cd frontend && npm run format'), 'formatter-whole-tree', 'warn'),
-  quiet('pint --test', bash('./vendor/bin/pint --test')),
-  quiet('pint --dirty', bash('./vendor/bin/pint --dirty')),
-  quiet('pint on one file', bash('./vendor/bin/pint app/Models/User.php')),
-  quiet('prettier on one file', bash('npx prettier --write src/a.ts')),
-  quiet('npm run lint', bash('npm run lint')),
 
   hit('phpstan baseline', edit('/p/backend/phpstan-baseline.neon'), 'analyzer-baseline', 'warn'),
   quiet('phpstan config', edit('/p/backend/phpstan.neon')),
@@ -1260,32 +1125,13 @@ preset('standard', {
   hit('markTestSkipped', write('/p/tests/FooTest.php', "$this->markTestSkipped('later');"), 'suppression-added', 'warn'),
   hit('noqa', edit('/p/tool/a.py', 'import os  # noqa: F401'), 'suppression-added', 'warn'),
   hit('xit at the start of a line', write('/p/tests/a.spec.js', 'describe("a", () => {\nxit("b", () => {});\n});'), 'suppression-added', 'warn'),
+  quiet('a suppression told about in a document', write('/p/docs/lint.md', 'Do not write // @ts-ignore here.')),
   quiet('the suppression only in old_string', { tool_name: 'Edit', tool_input: { file_path: '/p/src/a.ts', old_string: '// @ts-ignore', new_string: 'const x = 1;' } }),
-
-  hit('npm update', bash('npm update'), 'dependency-upgrade', 'warn'),
-  hit('npm audit fix --force', bash('npm audit fix --force'), 'dependency-upgrade', 'warn'),
-  hit('composer update, everything', bash('composer update'), 'dependency-upgrade', 'warn'),
-  hit('go get -u', bash('go get -u ./...'), 'dependency-upgrade', 'warn'),
-  quiet('composer update, one package', bash('composer update laravel/framework')),
-  quiet('npm ci', bash('npm ci')),
 
   hit('edit a migration', edit('/p/backend/database/migrations/2024_01_01_create_users.php'), 'migration-edit', 'warn'),
   hit('edit a go migration', edit('/p/backend/db/migrations/00002_plans.sql'), 'migration-edit', 'warn'),
   quiet('write a new migration', write('/p/backend/database/migrations/2026_12_20_add_plans.php')),
   quiet('a vendored migration', edit('/p/backend/vendor/acme/pkg/database/migrations/x.php')),
-
-  hit('rg from the root', bash('rg -n "useAuthStore"'), 'rg-misses-hidden', 'warn'),
-  hit('rg here, by a dot', bash('cd backend; rg -l "PageDivision" . --glob "!vendor"'), 'rg-misses-hidden', 'warn'),
-  hit('rg with a glob', bash("rg -g '*.md' -n deploy | head"), 'rg-misses-hidden', 'warn'),
-  hit('rg of the whole list of files', bash('rg --files | sort'), 'rg-misses-hidden', 'warn'),
-  quiet('rg in one file', bash('rg -n "function |summary" $f')),
-  quiet('rg in a named directory', bash('cd frontend; rg -il "table-?sheet" src test* 2>/dev/null | head -30')),
-  quiet('rg with a glob, in a directory', bash("rg -n -g '*.php' deploy app/Services")),
-  quiet('rg that names the hidden directory', bash('rg -l PageDivision . ../.agent')),
-  quiet('rg on a pipe', bash('git ls-files | rg PageDivision')),
-  quiet('rg --hidden', bash('rg --hidden -n useAuthStore')),
-  quiet('rg -uu', bash('rg -uu -n useAuthStore')),
-  quiet('grep -r', bash('grep -rn useAuthStore .')),
 
   hit('edit the rules', edit('/p/.claude/agent-guard.json'), 'guard-itself', 'warn'),
   hit('edit the settings', write('/p/.claude/settings.json', '{}'), 'guard-itself', 'warn'),
@@ -1299,23 +1145,12 @@ preset('strict', {
   actions: {
     'piped-test-gate': 'block',
     'heredoc-escapes': 'block',
-    'scratch-in-tmp': 'block',
     'pkill-self-match': 'block',
     'wsl-inline-script': 'block',
     'msys-path-conversion': 'block',
-    'formatter-whole-tree': 'block',
-    'powershell-encoding': 'block',
-    'zip-backslashes': 'block',
-    'synthetic-input': 'block',
-    'silenced-install': 'block',
-    'gitignore-inline-comment': 'block',
-    'nul-redirect': 'block',
-    'scripted-edit': 'ask',
-    'swallowed-error': 'ask',
     'test-file-deleted': 'ask',
     'analyzer-baseline': 'ask',
     'suppression-added': 'ask',
-    'dependency-upgrade': 'ask',
     'migration-edit': 'ask',
     'guard-itself': 'ask',
     'infra-teardown': 'block',
@@ -1419,6 +1254,175 @@ preset('strict', {
 // "extends": ["standard", "english-only"].
 
 const NOT_TEXT_DIRS = R`(?!.*/(?:i18n|locales?|lang|translations?)/)`;
+
+// Warnings with no proof that they pay. On 165 days of the owner's sessions the calls they matched did not
+// fail their own way more often than others, or they matched next to nothing; scripted-edit alone was three
+// warnings in ten. Each still comes from something that went wrong once, so they are here to be asked for.
+preset('hints', {
+  description: 'Warnings that are worth having only where the trap is a real one: edits made by a script, files written in the wrong encoding, an installer or an error silenced, a whole-tree format, an upgrade nobody asked for. They were part of standard, and past sessions showed no gain from them. All warn. Add it if you have been bitten by one, or copy the one rule you need.',
+  rules: [
+    {
+      id: 'scripted-edit',
+      action: 'warn',
+      tools: SH,
+      commandRegex: R`\bsed\b[^;&|\n]*\s(?:-[a-zA-Z]*i[a-zA-Z]*|--in-place)\b|\bperl\b[^;&|\n]*\s-[a-zA-Z]*i|\s-replace\b[^\n]*\|\s*(?:Set-Content|Out-File)\b`,
+      message: 'An edit made by a script goes past the editor\'s checks and asserts nothing about what it matched. One such cut ate about 85 lines in a folder with no git to undo it; a .replace() doubled a 946-line file. Use the Edit tool, or make the script fail unless it matched exactly once.',
+    },
+    {
+      id: 'powershell-encoding',
+      env: 'windows',
+      action: 'warn',
+      tools: ['PowerShell'],
+      commandRegex: R`(?:\bOut-File\b|\bSet-Content\b|\bAdd-Content\b|(?<![\d&])>>?)\s*(?:-\w+\s+)*["']?[^\s;|"']*\.(?:json|properties|ya?ml|xml|ini|toml|csv|txt|md|gradle|cfg|conf|ps1)\b`,
+      message: 'Windows PowerShell 5.1 writes UTF-16 with > and Out-File, the ANSI code page with Set-Content, and a BOM with -Encoding utf8. A BOM in local.properties gave "SDK location not found"; a manifest with one was never read, and every consent in it was lost. Write the file with the Write tool, or with [IO.File]::WriteAllText(path, text), which writes UTF-8 without a BOM.',
+    },
+    {
+      id: 'scratch-in-tmp',
+      action: 'warn',
+      tools: SH,
+      commandRegex: R`--(?:out(?:put)?(?:-dir)?|work(?:dir|-dir)?|store|cache-dir|dest(?:ination)?)(?:=|\s+)["']?/tmp/`,
+      message: '/tmp is wiped on restarts and upgrades. WSL emptied it mid-session once and took two oracles and every result file with it. Put anything that took minutes to build in a scratch directory under your home instead.',
+    },
+    {
+      id: 'zip-backslashes',
+      action: 'warn',
+      tools: ['PowerShell'],
+      commandRegex: R`\bCompress-Archive\b|\bZipFile\]::CreateFromDirectory\b`,
+      message: 'Windows PowerShell 5.1 writes backslashes into zip entry names, and tools that follow the zip format refuse them: every zipped plugin built this way was rejected. Use tar -a -c -f out.zip (bsdtar), 7-Zip, or a script that names entries with forward slashes.',
+    },
+    {
+      id: 'synthetic-input',
+      action: 'warn',
+      tools: SH,
+      commandRegex: R`\bSendKeys\b|\bkeybd_event\b|\bSendInput\b|\bSetCursorPos\b|\bmouse_event\b|\bxdotool\b|\bnircmd(?:\.exe)?\s+(?:sendkey|sendmouse)\b`,
+      message: 'Synthetic keys and clicks go to whatever window is in front, and that may be the owner\'s. Drive the program through its own interface (a CLI, an API, its automation hooks), or ask the owner to do the step.',
+    },
+    {
+      id: 'swallowed-error',
+      action: 'warn',
+      pathRegex: '^' + VENDORED + SCRATCH + R`.*\.(?:` + CODE_EXT + R`)$`,
+      contentRegex: WRITTEN + B + R`(?:catch\s*(?:\([^)]*\))?\s*\{(?:\s|\\[nrt])*\}|except(?:\s+[\w.]+(?:\s+as\s+\w+)?)?\s*:(?:\s|\\[nrt])*pass\b)`,
+      message: 'An empty catch turns a failure into silence. A read that failed came back as "empty", and the next save wrote one line over 500 translations. Handle the error, or let it propagate; if ignoring it really is right, say why in the block.',
+    },
+    {
+      id: 'silenced-install',
+      action: 'warn',
+      tools: SH,
+      commandRegex: R`\b(?:pip3?|npm|pnpm|yarn|cargo|dotnet|composer|apt(?:-get)?|choco|winget)(?:\.exe)?(?:\s+-\S+(?:\s+(?!(?:install|add|restore|ci|require|update)\b)[^-\s;&|]\S*)?)*\s+(?:install|add|restore|ci|require|update)\b[^;&\n]*(?:\|\s*Out-Null\b|>\s*\$null\b|>\s*/dev/null\s+2>&1|&>\s*/dev/null|2>&1\s*>\s*/dev/null)`,
+      message: 'This throws away the output of an install, so a failure looks like a success. A pip failure swallowed by Out-Null once shipped a package with no Python in it. Keep the output (to a log file if it is long) and check the exit code.',
+    },
+    {
+      id: 'gitignore-inline-comment',
+      action: 'warn',
+      pathRegex: R`/\.gitignore$`,
+      contentRegex: R`(?:"(?:new_string|content)":"|\\n)(?![#\\"])(?:[^"\\]|\\[^n])*? #`,
+      message: '.gitignore has no inline comments: in "dist/ # build output" the # and everything after it are part of the pattern, so it matches nothing. Put the comment on its own line. While you are here: an unanchored dir/ also matches src/dir/; anchor it as /dir/ if only the top one is meant. That once kept a source folder out of the first commit.',
+    },
+    {
+      id: 'nul-redirect',
+      action: 'warn',
+      tools: ['Bash'],
+      commandRegex: R`(?:^|[\s;&|])[12&]?>>?\s*[Nn][Uu][Ll](?![\w.])`,
+      message: 'In Bash, nul is not the null device: write to /dev/null. A file named nul is a device name on Windows and is hard to delete.',
+    },
+    {
+      id: 'formatter-whole-tree',
+      action: 'warn',
+      tools: SH,
+      commandRegex: R`\bpint\b(?![^;&|\n]*(?:--dirty|--test|\s[\w./-]+\.php\b))|\b(?:black|ruff\s+format|gofmt\s+-\w*w|go\s+fmt|prettier\b(?=[^;&|\n]*--write)|eslint\b(?=[^;&|\n]*--fix)|php-cs-fixer\s+fix|rubocop\s+-a\w*)[^;&|\n]*\s\.(?:/\.\.\.)?(?=["'\s;&|)]|$)|\b(?:npm|pnpm|yarn)\s+(?:run\s+)?(?:format|lint:fix|fix)\b`,
+      message: 'A formatter or autofixer run on the whole tree rewrites files this change never touched, and the diff stops showing what changed: it added 24 unrelated files once. Run it on the files you changed (pint --dirty, prettier --write <files>).',
+    },
+    {
+      id: 'dependency-upgrade',
+      action: 'warn',
+      tools: SH,
+      commandRegex: R`\b(?:npm|pnpm)\s+(?:update|upgrade|up)\b|\bnpm\s+audit\s+fix\b|\byarn\s+(?:upgrade|up)\b|\bcomposer\s+(?:update|upgrade|u)\b(?!\s+[\w-]+/[\w-]+)|\bgo\s+get\s+(?:-\w+\s+)*-u\b|\bpip3?\s+install\b[^;&|\n]*\s(?:-U|--upgrade)\b|\bbundle\s+update\b|\bcargo\s+update\b(?!\s+-p)|\bncu\s+-u\b`,
+      message: 'This moves dependencies the change did not ask to move. A minor version once shipped a stylesheet the build rejected, and another changed the HTML the app stores. Upgrade on purpose, one package at a time, with the owner.',
+    },
+    {
+      id: 'rg-misses-hidden',
+      action: 'warn',
+      tools: SH,
+      // Quiet where nothing hidden is missed: a file or directory is named after the pattern, a dot
+      // directory is named, or rg reads a pipe.
+      commandRegex: R`(?<!\|\s*)\brg\b(?!` + RG_OPTS + R`\s+(?:` + ARG + R`\s+|--files\s+)["']?[\w@$/~])(?![^;&|\n]*[\s"'/]\.[a-z])(?![^;&|\n]*\s(?:--hidden|--no-ignore\S*|-[a-zA-Z.]*[u.][a-zA-Z.]*)(?=\s|$))`,
+      message: 'rg skips hidden and gitignored paths, which is where agent notes usually live (.agent/, docs kept out of git). Zero matches there does not mean undocumented. Add --hidden, or -uu to include ignored files too.',
+    },
+  ],
+}, [
+  hit('--out /tmp', bash('repoatlas agentbench . --out /tmp/ab.json'), 'scratch-in-tmp', 'warn'),
+  hit('--output-dir=/tmp', bash('tool build --output-dir=/tmp/x'), 'scratch-in-tmp', 'warn'),
+  quiet('a log redirected to /tmp', bash('grep -rn useAuthStore frontend/src > /tmp/hits.txt 2>&1')),
+  quiet('--out under home', bash('repoatlas agentbench . --out ~/scratch/ab.json')),
+
+  hit('sed -i', bash("sed -i 's/a/b/' src/app.js"), 'scripted-edit', 'warn'),
+  hit('perl -pi', bash("perl -pi -e 's/a/b/' src/app.js"), 'scripted-edit', 'warn'),
+  hit('-replace into Set-Content', ps("(Get-Content a.ts) -replace 'x','y' | Set-Content a.ts"), 'scripted-edit', 'warn'),
+  quiet('sed -n', bash("sed -n '30,40p' src/app.js")),
+  quiet('sed -E to stdout', bash("echo a | sed -E 's/a/b/'")),
+
+  hit('Out-File json', ps("$cfg | ConvertTo-Json | Out-File config.json"), 'powershell-encoding', 'warn'),
+  hit('redirect into properties', ps("'sdk.dir=C:/sdk' > local.properties"), 'powershell-encoding', 'warn'),
+  hit('Set-Content yaml', ps('Set-Content -Path app.yml -Value $text'), 'powershell-encoding', 'warn'),
+  quiet('WriteAllText', ps("[IO.File]::WriteAllText('config.json', $json)")),
+  quiet('stderr to null', ps('git status 2> $null')),
+
+  hit('Compress-Archive', ps('Compress-Archive -Path dist\\* -DestinationPath plugin.zip'), 'zip-backslashes', 'warn'),
+  quiet('tar for zips', ps('tar -a -c -f plugin.zip -C dist .')),
+
+  hit('SendKeys', ps("$wsh.SendKeys('{ENTER}')"), 'synthetic-input', 'warn'),
+  hit('xdotool', bash('xdotool key ctrl+s'), 'synthetic-input', 'warn'),
+
+  hit('empty JS catch', edit('/p/src/load.js', 'try { read() } catch (e) {}'), 'swallowed-error', 'warn'),
+  hit('empty catch across lines', write('/p/src/load.ts', 'try {\n  read();\n} catch {\n}\n'), 'swallowed-error', 'warn'),
+  hit('except: pass', edit('/p/tools/a.py', 'try:\n    x()\nexcept Exception:\n    pass'), 'swallowed-error', 'warn'),
+  quiet('a catch that says why', edit('/p/src/load.js', 'try { read() } catch { /* optional file */ }')),
+  quiet('a catch that handles', edit('/p/src/load.js', 'try { read() } catch (e) { log(e); throw e; }')),
+
+  hit('pip into Out-Null', ps('pip install -r requirements.txt | Out-Null'), 'silenced-install', 'warn'),
+  hit('npm ci to /dev/null', bash('npm ci > /dev/null 2>&1'), 'silenced-install', 'warn'),
+  hit('npm --prefix ci silenced', bash('npm --prefix frontend ci &> /dev/null'), 'silenced-install', 'warn'),
+  quiet('install to a log', bash('npm ci > install.log 2>&1; echo $?')),
+
+  hit('inline comment in .gitignore', edit('/p/.gitignore', 'dist/ # build output'), 'gitignore-inline-comment', 'warn'),
+  hit('inline comment on a later line', write('/p/.gitignore', '# deps\nnode_modules/\n.env # local\n'), 'gitignore-inline-comment', 'warn'),
+  quiet('comments on their own lines', write('/p/.gitignore', '# deps\nnode_modules/\n# local\n.env\n')),
+
+  quietOn('linux', 'a redirect in PowerShell 7 on Linux', ps("'sdk.dir=/sdk' > local.properties")),
+  hit('2>nul in bash', bash('rm build.log 2>nul'), 'nul-redirect', 'warn'),
+  quiet('2>/dev/null', bash('rm build.log 2>/dev/null')),
+  quiet('a nullable word', bash('echo nullable > notes.txt')),
+
+  hit('pint on everything', bash('./vendor/bin/pint'), 'formatter-whole-tree', 'warn'),
+  hit('prettier --write .', bash('npx prettier --write .'), 'formatter-whole-tree', 'warn'),
+  hit('go fmt ./...', bash('go fmt ./...'), 'formatter-whole-tree', 'warn'),
+  hit('npm run format', bash('cd frontend && npm run format'), 'formatter-whole-tree', 'warn'),
+  quiet('pint --test', bash('./vendor/bin/pint --test')),
+  quiet('pint --dirty', bash('./vendor/bin/pint --dirty')),
+  quiet('pint on one file', bash('./vendor/bin/pint app/Models/User.php')),
+  quiet('prettier on one file', bash('npx prettier --write src/a.ts')),
+  quiet('npm run lint', bash('npm run lint')),
+
+  hit('npm update', bash('npm update'), 'dependency-upgrade', 'warn'),
+  hit('npm audit fix --force', bash('npm audit fix --force'), 'dependency-upgrade', 'warn'),
+  hit('composer update, everything', bash('composer update'), 'dependency-upgrade', 'warn'),
+  hit('go get -u', bash('go get -u ./...'), 'dependency-upgrade', 'warn'),
+  quiet('composer update, one package', bash('composer update laravel/framework')),
+  quiet('npm ci', bash('npm ci')),
+
+  hit('rg from the root', bash('rg -n "useAuthStore"'), 'rg-misses-hidden', 'warn'),
+  hit('rg here, by a dot', bash('cd backend; rg -l "PageDivision" . --glob "!vendor"'), 'rg-misses-hidden', 'warn'),
+  hit('rg with a glob', bash("rg -g '*.md' -n deploy | head"), 'rg-misses-hidden', 'warn'),
+  hit('rg of the whole list of files', bash('rg --files | sort'), 'rg-misses-hidden', 'warn'),
+  quiet('rg in one file', bash('rg -n "function |summary" $f')),
+  quiet('rg in a named directory', bash('cd frontend; rg -il "table-?sheet" src test* 2>/dev/null | head -30')),
+  quiet('rg with a glob, in a directory', bash("rg -n -g '*.php' deploy app/Services")),
+  quiet('rg that names the hidden directory', bash('rg -l PageDivision . ../.agent')),
+  quiet('rg on a pipe', bash('git ls-files | rg PageDivision')),
+  quiet('rg --hidden', bash('rg --hidden -n useAuthStore')),
+  quiet('rg -uu', bash('rg -uu -n useAuthStore')),
+  quiet('grep -r', bash('grep -rn useAuthStore .')),
+]);
 
 preset('english-only', {
   description: 'Add-on: code and agent documentation are written in English, so nothing Cyrillic gets in. Comments, strings, test data and identifiers. Translation folders (i18n, locales, lang) are left alone. Re-checked when a turn ends on the lines added since the last commit, which catches text a script wrote past the editor.',

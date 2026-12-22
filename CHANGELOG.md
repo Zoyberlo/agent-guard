@@ -6,8 +6,24 @@ it. "Nothing to do" is said when that is the case.
 
 ## Unreleased
 
+### Changed
+
+- **Twelve warnings left `standard` for a new add-on, `hints`**: `scripted-edit`, `powershell-encoding`,
+  `scratch-in-tmp`, `zip-backslashes`, `synthetic-input`, `swallowed-error`, `silenced-install`,
+  `gitignore-inline-comment`, `nul-redirect`, `formatter-whole-tree`, `dependency-upgrade` and
+  `rg-misses-hidden`. Past sessions showed [no gain from them](docs/research/2026-12-22-past-sessions.md), and
+  `standard` warns about half as often without them. `strict`, which blocked or asked on most of them, does not
+  have them either.
+  **What to do:** nothing, unless you want them. Then add `"hints"` to `extends`. If `actions` in your rules file
+  names one of the twelve, take the line out or add `hints`: the guard reports it as aimed at nothing.
+- `test-file-deleted` leaves alone what is in `/tmp` or named as a probe (`TmpProbeTest.php`), and
+  `suppression-added` leaves documents alone.
+
 ### Fixed
 
+- `check.js` wrote every case it asked about into the project's `.claude/agent-guard.log`, among the verdicts on
+  real work that the log is for. It writes nothing there now. Lines from earlier runs stay: they come in
+  bursts of dozens within a second.
 - `rg-misses-hidden` warned about searches that miss nothing: in a named file or directory, with the hidden
   directory named, or on a pipe. It was nine of the guard's 13 warnings in a round of the bench.
 

@@ -177,7 +177,7 @@ Done so far:
 - [x] The pilot: 10 tasks × 3 runs, `standard` against no guard
   ([results](docs/research/2026-12-21-bench-pilot.md)). The same 21 of 30 solved in both arms; the
   guarded arm cost a median 11% more per run (p = 0.09), where `scripted-edit` warned and the agent
-  redid edits with the Edit tool. Open: whether `scripted-edit` pays for what it costs, and tasks of
+  redid edits with the Edit tool. `scripted-edit` did not pay for it and has left `standard`. Open: tasks of
   middle difficulty, since seven tasks were always solved and three never.
 - [x] A project's own context files against none ([results](docs/research/2026-12-21-bench-pilot.md)):
   `CLAUDE.md`, `AGENTS.md` and the knowledge base they point to cost a median 82% more per run
@@ -258,11 +258,14 @@ Released as 0.6.0 on 2026-12-22.
   would look like on the presets, judged by the project's own cases rather than by names, and
   changes nothing until the owner says so. The cases alone proved too little: one may speak for
   half a rule. So it also makes up a call for every alternative in the rule's pattern, and keeps what
-  no preset is shown to hold. Tried on read-only copies of four real projects, most rules stay, and
+  no preset is shown to hold. Tried on four real projects, whose rules it left as they were, most stay, and
   each says which call a preset would have let through.
 - [x] **Tested against real work.** `tools/replay.js` puts the calls of past sessions to the rules. On
-  129,000 of them `standard` warned about 12.4%, most of it for nothing, and warns about 3.8% now
+  129,000 of them `standard` warned about 12.4%, most of it for nothing, and then about 3.8%
   ([past sessions](docs/research/2026-12-22-past-sessions.md)).
+- [x] **Cut back to what pays.** Twelve warnings that showed no gain on those sessions went from `standard` to
+  the add-on `hints`, and `standard` warns about 2.0% of calls. What the guard has not shown is that an agent
+  solves more with it, or for less: it holds what must not happen and the owner's own rules.
 
 ## Bringing a project onto the plugin
 

@@ -27,6 +27,7 @@
             "baseline",
             "standard",
             "strict",
+            "hints",
             "english-only",
             "no-em-dash",
             "plain-commits",
@@ -42,6 +43,7 @@
               "baseline",
               "standard",
               "strict",
+              "hints",
               "english-only",
               "no-em-dash",
               "plain-commits",
@@ -509,15 +511,6 @@
           ],
           "description": "standard: warn by default. A heredoc that embeds source with backslash escapes is mangled on the way in on some setups (seen with Git Bash on Windows)."
         },
-        "scratch-in-tmp": {
-          "enum": [
-            "block",
-            "ask",
-            "warn",
-            "off"
-          ],
-          "description": "standard: warn by default. /tmp is wiped on restarts and upgrades."
-        },
         "pkill-self-match": {
           "enum": [
             "block",
@@ -545,87 +538,6 @@
           ],
           "description": "standard: warn by default. Git Bash rewrites an argument that looks like a POSIX path before a Windows program sees it."
         },
-        "scripted-edit": {
-          "enum": [
-            "block",
-            "ask",
-            "warn",
-            "off"
-          ],
-          "description": "standard: warn by default. An edit made by a script goes past the editor's checks and asserts nothing about what it matched."
-        },
-        "powershell-encoding": {
-          "enum": [
-            "block",
-            "ask",
-            "warn",
-            "off"
-          ],
-          "description": "standard: warn by default. Windows PowerShell 5.1 writes UTF-16 with > and Out-File, the ANSI code page with Set-Content, and a BOM with -Encoding utf8."
-        },
-        "zip-backslashes": {
-          "enum": [
-            "block",
-            "ask",
-            "warn",
-            "off"
-          ],
-          "description": "standard: warn by default. Windows PowerShell 5.1 writes backslashes into zip entry names, and tools that follow the zip format refuse them."
-        },
-        "synthetic-input": {
-          "enum": [
-            "block",
-            "ask",
-            "warn",
-            "off"
-          ],
-          "description": "standard: warn by default. Synthetic keys and clicks go to whatever window is in front, and that may be the owner's."
-        },
-        "swallowed-error": {
-          "enum": [
-            "block",
-            "ask",
-            "warn",
-            "off"
-          ],
-          "description": "standard: warn by default. An empty catch turns a failure into silence."
-        },
-        "silenced-install": {
-          "enum": [
-            "block",
-            "ask",
-            "warn",
-            "off"
-          ],
-          "description": "standard: warn by default. This throws away the output of an install, so a failure looks like a success."
-        },
-        "gitignore-inline-comment": {
-          "enum": [
-            "block",
-            "ask",
-            "warn",
-            "off"
-          ],
-          "description": "standard: warn by default. .gitignore has no inline comments."
-        },
-        "nul-redirect": {
-          "enum": [
-            "block",
-            "ask",
-            "warn",
-            "off"
-          ],
-          "description": "standard: warn by default. In Bash, nul is not the null device."
-        },
-        "formatter-whole-tree": {
-          "enum": [
-            "block",
-            "ask",
-            "warn",
-            "off"
-          ],
-          "description": "standard: warn by default. A formatter or autofixer run on the whole tree rewrites files this change never touched, and the diff stops showing what changed."
-        },
         "analyzer-baseline": {
           "enum": [
             "block",
@@ -644,15 +556,6 @@
           ],
           "description": "standard: warn by default. This silences a check instead of satisfying it."
         },
-        "dependency-upgrade": {
-          "enum": [
-            "block",
-            "ask",
-            "warn",
-            "off"
-          ],
-          "description": "standard: warn by default. This moves dependencies the change did not ask to move."
-        },
         "migration-edit": {
           "enum": [
             "block",
@@ -661,15 +564,6 @@
             "off"
           ],
           "description": "standard: warn by default. Migrations run forward only."
-        },
-        "rg-misses-hidden": {
-          "enum": [
-            "block",
-            "ask",
-            "warn",
-            "off"
-          ],
-          "description": "standard: warn by default. rg skips hidden and gitignored paths, which is where agent notes usually live (.agent/, docs kept out of git)."
         },
         "guard-itself": {
           "enum": [
@@ -724,6 +618,114 @@
             "off"
           ],
           "description": "strict: warn by default. \"latest\" is whatever was published last, so the same command fetches something different next week."
+        },
+        "scripted-edit": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "hints: warn by default. An edit made by a script goes past the editor's checks and asserts nothing about what it matched."
+        },
+        "powershell-encoding": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "hints: warn by default. Windows PowerShell 5.1 writes UTF-16 with > and Out-File, the ANSI code page with Set-Content, and a BOM with -Encoding utf8."
+        },
+        "scratch-in-tmp": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "hints: warn by default. /tmp is wiped on restarts and upgrades."
+        },
+        "zip-backslashes": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "hints: warn by default. Windows PowerShell 5.1 writes backslashes into zip entry names, and tools that follow the zip format refuse them."
+        },
+        "synthetic-input": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "hints: warn by default. Synthetic keys and clicks go to whatever window is in front, and that may be the owner's."
+        },
+        "swallowed-error": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "hints: warn by default. An empty catch turns a failure into silence."
+        },
+        "silenced-install": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "hints: warn by default. This throws away the output of an install, so a failure looks like a success."
+        },
+        "gitignore-inline-comment": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "hints: warn by default. .gitignore has no inline comments."
+        },
+        "nul-redirect": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "hints: warn by default. In Bash, nul is not the null device."
+        },
+        "formatter-whole-tree": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "hints: warn by default. A formatter or autofixer run on the whole tree rewrites files this change never touched, and the diff stops showing what changed."
+        },
+        "dependency-upgrade": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "hints: warn by default. This moves dependencies the change did not ask to move."
+        },
+        "rg-misses-hidden": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "hints: warn by default. rg skips hidden and gitignored paths, which is where agent notes usually live (.agent/, docs kept out of git)."
         },
         "no-cyrillic": {
           "enum": [

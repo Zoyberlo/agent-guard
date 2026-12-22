@@ -116,7 +116,7 @@ After a week, read the `OBSERVE` lines. A rule that fired where it should not ha
 down, and the mode line goes:
 
 ```json
-{ "extends": "standard", "actions": { "kill-by-name": "warn", "rg-misses-hidden": "off" } }
+{ "extends": "standard", "actions": { "kill-by-name": "warn", "heredoc-escapes": "off" } }
 ```
 
 `actions` sets any inherited rule to `block`, `ask`, `warn` or `off`. A rule of the project's own

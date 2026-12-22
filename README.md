@@ -100,7 +100,7 @@ The plugin ships presets, ready rule sets for one level of strictness each,
 and add-ons a project lists beside its level:
 
 ```json
-{ "extends": ["standard", "english-only"], "actions": { "dependency-upgrade": "off" } }
+{ "extends": ["standard", "english-only"], "actions": { "kill-by-name": "warn" } }
 ```
 
 `actions` sets an inherited rule to `block`, `ask`, `warn` or `off`, and a
@@ -109,8 +109,8 @@ rule of the project's own with the same `id` replaces the inherited one.
 | level | rules | holds |
 | --- | --- | --- |
 | `baseline` | 14 | only what cannot be undone and has a safe alternative: `rm -rf ~`, a system directory or a drive (cmd's `rd` and `del`, `/mnt/c` from WSL included), the same reached through `find -delete`, `xargs rm` or a listing piped into `Remove-Item`, `rm -rf "$DIR/"` with `DIR` unchecked, a delete deferred into a `trap` or a script, a directory named `~`, a plain force push, `git reset --hard`, `git clean -f`, hand edits under `.git/`, deleting Docker volumes, `wsl --unregister`, writing over a disk, `chmod -R` on the root. Also through `git.exe`, `cmd /c`, `wsl.exe -e`, `timeout` and `sudo -u`. Everything blocks. |
-| `standard` | 69 | `baseline`, plus traps that quietly give a wrong result, secrets, files only the owner changes |
-| `strict` | 74 | `standard` with its warnings promoted; the agent changes no repository state and no infrastructure |
+| `standard` | 57 | `baseline`, plus traps that quietly give a wrong result, secrets, files only the owner changes |
+| `strict` | 62 | `standard` with its warnings promoted; the agent changes no repository state and no infrastructure |
 
 | add-on | for |
 | --- | --- |
@@ -120,6 +120,7 @@ rule of the project's own with the same `id` replaces the inherited one.
 | `study-only` | findings, not fixes: edits outside the notes ask first |
 | `skills` | a skill the agent writes has a description that gets it found, and a length and tone that get it followed |
 | `laravel` | the artisan traps, such as tests wiping the development database |
+| `hints` | warnings that showed no gain on past sessions, for whoever has been bitten by one: scripted edits, encodings, silenced errors, whole-tree formats |
 
 Every rule was collected from something that went wrong in a real project.
 
@@ -160,7 +161,6 @@ ones that name a thing that actually went wrong. From a real project's set:
 | --- | --- |
 | `piped-test-gate` | `pytest \| tail && git commit` reads the *pipe's* exit code. Committed a failing suite three times. |
 | `heredoc-escapes` | a heredoc turns `\n` into a real newline. Broke a test module and a library function four times. |
-| `scratch-in-tmp` | the OS wiped `/tmp` mid-session and destroyed two compiler-backed oracles and every result file. |
 | `pkill-self-match` | `pkill -f` matches the shell holding the pattern. A waiter loop never exited; an inline `pkill` killed its own shell. |
 | `client-project-write` | a benchmark has no business writing into the code it measures. |
 

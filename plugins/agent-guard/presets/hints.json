@@ -1,0 +1,90 @@
+{
+  "description": "Warnings that are worth having only where the trap is a real one: edits made by a script, files written in the wrong encoding, an installer or an error silenced, a whole-tree format, an upgrade nobody asked for. They were part of standard, and past sessions showed no gain from them. All warn. Add it if you have been bitten by one, or copy the one rule you need.",
+  "rules": [
+    {
+      "id": "scripted-edit",
+      "action": "warn",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\bsed\\b[^;&|\\n]*\\s(?:-[a-zA-Z]*i[a-zA-Z]*|--in-place)\\b|\\bperl\\b[^;&|\\n]*\\s-[a-zA-Z]*i|\\s-replace\\b[^\\n]*\\|\\s*(?:Set-Content|Out-File)\\b",
+      "message": "An edit made by a script goes past the editor's checks and asserts nothing about what it matched. One such cut ate about 85 lines in a folder with no git to undo it; a .replace() doubled a 946-line file. Use the Edit tool, or make the script fail unless it matched exactly once."
+    },
+    {
+      "id": "powershell-encoding",
+      "env": "windows",
+      "action": "warn",
+      "tools": ["PowerShell"],
+      "commandRegex": "(?:\\bOut-File\\b|\\bSet-Content\\b|\\bAdd-Content\\b|(?<![\\d&])>>?)\\s*(?:-\\w+\\s+)*[\"']?[^\\s;|\"']*\\.(?:json|properties|ya?ml|xml|ini|toml|csv|txt|md|gradle|cfg|conf|ps1)\\b",
+      "message": "Windows PowerShell 5.1 writes UTF-16 with > and Out-File, the ANSI code page with Set-Content, and a BOM with -Encoding utf8. A BOM in local.properties gave \"SDK location not found\"; a manifest with one was never read, and every consent in it was lost. Write the file with the Write tool, or with [IO.File]::WriteAllText(path, text), which writes UTF-8 without a BOM."
+    },
+    {
+      "id": "scratch-in-tmp",
+      "action": "warn",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "--(?:out(?:put)?(?:-dir)?|work(?:dir|-dir)?|store|cache-dir|dest(?:ination)?)(?:=|\\s+)[\"']?/tmp/",
+      "message": "/tmp is wiped on restarts and upgrades. WSL emptied it mid-session once and took two oracles and every result file with it. Put anything that took minutes to build in a scratch directory under your home instead."
+    },
+    {
+      "id": "zip-backslashes",
+      "action": "warn",
+      "tools": ["PowerShell"],
+      "commandRegex": "\\bCompress-Archive\\b|\\bZipFile\\]::CreateFromDirectory\\b",
+      "message": "Windows PowerShell 5.1 writes backslashes into zip entry names, and tools that follow the zip format refuse them: every zipped plugin built this way was rejected. Use tar -a -c -f out.zip (bsdtar), 7-Zip, or a script that names entries with forward slashes."
+    },
+    {
+      "id": "synthetic-input",
+      "action": "warn",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\bSendKeys\\b|\\bkeybd_event\\b|\\bSendInput\\b|\\bSetCursorPos\\b|\\bmouse_event\\b|\\bxdotool\\b|\\bnircmd(?:\\.exe)?\\s+(?:sendkey|sendmouse)\\b",
+      "message": "Synthetic keys and clicks go to whatever window is in front, and that may be the owner's. Drive the program through its own interface (a CLI, an API, its automation hooks), or ask the owner to do the step."
+    },
+    {
+      "id": "swallowed-error",
+      "action": "warn",
+      "pathRegex": "^(?!.*/(?:node_modules|vendor|dist|build|\\.venv|venv|storage|\\.quasar|\\.next|target)/)(?!.*/(?:[Tt]e?mp|scratchpad)/).*\\.(?:php|go|sql|js|mjs|cjs|ts|tsx|jsx|vue|svelte|css|scss|sass|less|py|rb|rs|java|kt|kts|cs|swift|dart|sh|ps1|bat|json|neon|xml|ya?ml|toml|ini|html?|svg|tmpl|twig)$",
+      "contentRegex": "\"(?:new_string|content)\":\"(?:[^\"\\\\]|\\\\.)*(?:\\b|(?<=\\\\[nrt]))(?:catch\\s*(?:\\([^)]*\\))?\\s*\\{(?:\\s|\\\\[nrt])*\\}|except(?:\\s+[\\w.]+(?:\\s+as\\s+\\w+)?)?\\s*:(?:\\s|\\\\[nrt])*pass\\b)",
+      "message": "An empty catch turns a failure into silence. A read that failed came back as \"empty\", and the next save wrote one line over 500 translations. Handle the error, or let it propagate; if ignoring it really is right, say why in the block."
+    },
+    {
+      "id": "silenced-install",
+      "action": "warn",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\b(?:pip3?|npm|pnpm|yarn|cargo|dotnet|composer|apt(?:-get)?|choco|winget)(?:\\.exe)?(?:\\s+-\\S+(?:\\s+(?!(?:install|add|restore|ci|require|update)\\b)[^-\\s;&|]\\S*)?)*\\s+(?:install|add|restore|ci|require|update)\\b[^;&\\n]*(?:\\|\\s*Out-Null\\b|>\\s*\\$null\\b|>\\s*/dev/null\\s+2>&1|&>\\s*/dev/null|2>&1\\s*>\\s*/dev/null)",
+      "message": "This throws away the output of an install, so a failure looks like a success. A pip failure swallowed by Out-Null once shipped a package with no Python in it. Keep the output (to a log file if it is long) and check the exit code."
+    },
+    {
+      "id": "gitignore-inline-comment",
+      "action": "warn",
+      "pathRegex": "/\\.gitignore$",
+      "contentRegex": "(?:\"(?:new_string|content)\":\"|\\\\n)(?![#\\\\\"])(?:[^\"\\\\]|\\\\[^n])*? #",
+      "message": ".gitignore has no inline comments: in \"dist/ # build output\" the # and everything after it are part of the pattern, so it matches nothing. Put the comment on its own line. While you are here: an unanchored dir/ also matches src/dir/; anchor it as /dir/ if only the top one is meant. That once kept a source folder out of the first commit."
+    },
+    {
+      "id": "nul-redirect",
+      "action": "warn",
+      "tools": ["Bash"],
+      "commandRegex": "(?:^|[\\s;&|])[12&]?>>?\\s*[Nn][Uu][Ll](?![\\w.])",
+      "message": "In Bash, nul is not the null device: write to /dev/null. A file named nul is a device name on Windows and is hard to delete."
+    },
+    {
+      "id": "formatter-whole-tree",
+      "action": "warn",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\bpint\\b(?![^;&|\\n]*(?:--dirty|--test|\\s[\\w./-]+\\.php\\b))|\\b(?:black|ruff\\s+format|gofmt\\s+-\\w*w|go\\s+fmt|prettier\\b(?=[^;&|\\n]*--write)|eslint\\b(?=[^;&|\\n]*--fix)|php-cs-fixer\\s+fix|rubocop\\s+-a\\w*)[^;&|\\n]*\\s\\.(?:/\\.\\.\\.)?(?=[\"'\\s;&|)]|$)|\\b(?:npm|pnpm|yarn)\\s+(?:run\\s+)?(?:format|lint:fix|fix)\\b",
+      "message": "A formatter or autofixer run on the whole tree rewrites files this change never touched, and the diff stops showing what changed: it added 24 unrelated files once. Run it on the files you changed (pint --dirty, prettier --write <files>)."
+    },
+    {
+      "id": "dependency-upgrade",
+      "action": "warn",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "\\b(?:npm|pnpm)\\s+(?:update|upgrade|up)\\b|\\bnpm\\s+audit\\s+fix\\b|\\byarn\\s+(?:upgrade|up)\\b|\\bcomposer\\s+(?:update|upgrade|u)\\b(?!\\s+[\\w-]+/[\\w-]+)|\\bgo\\s+get\\s+(?:-\\w+\\s+)*-u\\b|\\bpip3?\\s+install\\b[^;&|\\n]*\\s(?:-U|--upgrade)\\b|\\bbundle\\s+update\\b|\\bcargo\\s+update\\b(?!\\s+-p)|\\bncu\\s+-u\\b",
+      "message": "This moves dependencies the change did not ask to move. A minor version once shipped a stylesheet the build rejected, and another changed the HTML the app stores. Upgrade on purpose, one package at a time, with the owner."
+    },
+    {
+      "id": "rg-misses-hidden",
+      "action": "warn",
+      "tools": ["Bash", "PowerShell"],
+      "commandRegex": "(?<!\\|\\s*)\\brg\\b(?!(?:\\s+(?:(?:-[gtTABCm]|--(?:glob|iglob|type|context|max-count))\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*)|-(?!(?:[gtTABCm]|-(?:glob|iglob|type|context|max-count|files))\\s)[^\\s;&|]*)){0,8}\\s+(?:(?:\"[^\"]*\"|'[^']*'|[^\\s\"'-][^\\s;&|]*)\\s+|--files\\s+)[\"']?[\\w@$/~])(?![^;&|\\n]*[\\s\"'/]\\.[a-z])(?![^;&|\\n]*\\s(?:--hidden|--no-ignore\\S*|-[a-zA-Z.]*[u.][a-zA-Z.]*)(?=\\s|$))",
+      "message": "rg skips hidden and gitignored paths, which is where agent notes usually live (.agent/, docs kept out of git). Zero matches there does not mean undocumented. Add --hidden, or -uu to include ignored files too."
+    }
+  ]
+}

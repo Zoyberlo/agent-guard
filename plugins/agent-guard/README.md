@@ -70,7 +70,7 @@ A project takes a level whole, adds what fits it, then adjusts:
 ```json
 {
   "extends": ["standard", "laravel"],
-  "actions": { "formatter-whole-tree": "block", "dependency-upgrade": "off" },
+  "actions": { "heredoc-escapes": "block", "kill-by-name": "warn" },
   "rules": [
     { "id": "no-prod-config", "pathRegex": "config/prod\\.", "message": "Deployed, not edited." }
   ]
@@ -114,10 +114,10 @@ holds at exit, the same deletes written into a script, and a directory named `~`
 | Secrets | `secret-in-content` (15 token formats), `secrets-sent-out`, `commit-secrets`, `force-add-ignored`, `credential-in-command` (ask), `secrets-and-env` (ask), `env-via-shell` (ask), `env-read-via-shell` (ask) |
 | The guard and what Claude Code loads | `guard-off-switch` (also disabling or uninstalling the plugin), `guard-off-in-settings` (also `disableAllHooks`), `guard-files-by-shell`, `installed-plugins`, `mcp-server-config` (ask), `mcp-server-add` (ask), `guard-itself` (warn) |
 | The machine | `persistent-env` (ask), `shell-profile` (ask), `windows-device-name`, `git-on-wsl-share` |
-| A wrong result in silence | `piped-test-gate`, `heredoc-escapes`, `scratch-in-tmp`, `pkill-self-match`, `wsl-inline-script`, `msys-path-conversion`, `powershell-encoding`, `zip-backslashes`, `nul-redirect`, `silenced-install`, `rg-misses-hidden`, `gitignore-inline-comment` (all warn) |
+| A wrong result in silence | `piped-test-gate`, `heredoc-escapes`, `pkill-self-match`, `wsl-inline-script`, `msys-path-conversion` (all warn) |
 | Text that breaks later | `invisible-characters`, `ps1-smart-quotes` |
-| Scope creep | `scripted-edit`, `synthetic-input`, `formatter-whole-tree`, `dependency-upgrade`, `migration-edit`, `delete-agent-notes` (ask) |
-| Hiding a problem | `skip-git-hooks`; `swallowed-error`, `suppression-added` (also a skipped, expected-to-fail or `.only` test), `test-file-deleted`, `analyzer-baseline` (warn) |
+| Scope creep | `migration-edit` (warn), `delete-agent-notes` (ask) |
+| Hiding a problem | `skip-git-hooks`; `suppression-added` (also a skipped, expected-to-fail or `.only` test), `test-file-deleted`, `analyzer-baseline` (warn) |
 
 `strict` adds `git-state-change`, `ci-and-deploy` (ask), `install-tools` (ask), `new-dependency`
 (ask) and `unpinned-latest` (warn), and blocks `infra-teardown`.
@@ -137,6 +137,7 @@ Add-ons extend nothing. A project lists them beside a level.
 | `study-only` | `study-only-edit`, `study-only-shell` (ask) | A mode: findings, not fixes. Edits outside the notes ask first. |
 | `skills` | `skill-no-description`, `skill-long-description`; `skill-says-no-when`, `skill-first-person`, `skill-too-long`, `skill-shouts` (warn) | When the agent writes a `SKILL.md`: what gets a skill found and followed, by [Anthropic's guide](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices). To make sure a skill is loaded, see [Rules that wait for a skill](#rules-that-wait-for-a-skill). |
 | `laravel` | `test-db-pointer`, `test-env-fallback`, `tinker-execute`, `migration-backfill` | The artisan traps that wiped a development database. |
+| `hints` | `scripted-edit`, `powershell-encoding`, `scratch-in-tmp`, `zip-backslashes`, `synthetic-input`, `swallowed-error`, `silenced-install`, `gitignore-inline-comment`, `nul-redirect`, `formatter-whole-tree`, `dependency-upgrade`, `rg-misses-hidden` (all warn) | Warnings that were in `standard` until 0.7 and [showed no gain](https://github.com/Zoyberlo/agent-guard/blob/main/docs/research/2026-12-22-past-sessions.md). Take it, or copy the one rule you need. |
 
 ### Cases
 
@@ -428,7 +429,7 @@ cannot disarm everything in silence.
 node scripts/selftest.js
 ```
 
-125 cases covering both path conventions, tool scoping (`Monitor` and `NotebookEdit` included), a skill's shell commands, settings reloads and the owner told of a refused one, rules that wait for a skill, what the doctor makes of a broken setup, environments, the schema, `init` and `migrate`, observe mode, the three actions and which one wins, the
+126 cases covering both path conventions, tool scoping (`Monitor` and `NotebookEdit` included), a skill's shell commands, settings reloads and the owner told of a refused one, rules that wait for a skill, what the doctor makes of a broken setup, environments, the schema, `init` and `migrate`, observe mode, the three actions and which one wins, the
 log, the escape hatch, every fail-open path, how presets resolve (order, replacement, `actions`,
 diamonds and cycles), the Stop hook's text re-check and gate, and `check.js` catching a slow
 pattern. Run it after touching the engine.
