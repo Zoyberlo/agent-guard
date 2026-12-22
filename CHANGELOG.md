@@ -17,6 +17,12 @@ it. "Nothing to do" is said when that is the case.
   the home is not an argument of the delete there. A search that starts in a directory under them
   passes. It blocks in every level; a project that runs such a search on purpose sets the rule's id
   to `"off"` in `actions`.
+- **`requiresSkill`**, a new field of a rule: the calls it matches are refused until the skill it names
+  has been loaded in the conversation, and the message says how to load it. Two new hooks,
+  `PostToolUse` on the Skill tool and `UserPromptExpansion`, note what was loaded
+  (`scripts/skills.js`). A rule naming a skill that cannot be loaded is reported and skipped. No
+  preset uses it yet; nothing to do.
+- A case may carry `"loaded": ["skill"]`, and `check.js` then asks as a session that has it.
 
 ## 0.4.0 (2026-12-20)
 

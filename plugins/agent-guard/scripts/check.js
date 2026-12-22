@@ -19,6 +19,7 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { PRESETS_DIR, actionOf, findConfig, resolve, toolsOf } = require('./rules');
+const skills = require('./skills');
 
 const GUARD = path.join(__dirname, 'guard.js');
 const COMMAND_TOOLS = ['Bash', 'PowerShell'];
@@ -63,9 +64,12 @@ if (problems.length) console.log('');
 
 // Ask the guard itself, so this checks the engine's real behaviour rather than a second
 // implementation of the matching that could drift from it.
-function fire(payload) {
+// `loaded` names the skills the asking session has loaded, for a rule with `requiresSkill`.
+const SESSION = `check-${process.pid}`;
+function fire(payload, loaded) {
+  if (loaded) skills.note(SESSION, null, [].concat(loaded));
   const result = spawnSync(process.execPath, [GUARD], {
-    input: JSON.stringify(payload),
+    input: JSON.stringify(loaded ? { ...payload, session_id: SESSION } : payload),
     encoding: 'utf8',
     env: {
       ...process.env,
@@ -77,6 +81,7 @@ function fire(payload) {
       ...(rulesFile ? { AGENT_GUARD_RULES: rulesFile } : {}),
     },
   });
+  if (loaded) skills.forget(SESSION);
   const code = result.status;
   const block = (result.stderr || '').match(/BLOCKED by rule "([^"]+)"/);
   if (code === 2 && block) return { id: block[1], verdict: 'block', code };
@@ -121,9 +126,21 @@ rules.forEach((rule, i) => {
   const declared = ['path', 'pathRegex', 'command', 'commandRegex', 'content', 'contentRegex']
     .filter((k) => rule[k]);
   if (declared.length === 0) {
-    console.log(`  DEAD       ${id} — declares no condition, so it can never match${tag}`);
+    const only = rule.requiresSkill ? 'declares only "requiresSkill"; say which calls wait for the skill' : 'declares no condition';
+    console.log(`  DEAD       ${id} — ${only}, so it can never match${tag}`);
     dead++;
     return;
+  }
+  // The guard skips such a rule and tells the model; here it is the owner who is told.
+  if (rule.requiresSkill !== undefined) {
+    const why = typeof rule.requiresSkill === 'string' && rule.requiresSkill.trim()
+      ? skills.impossible(rule.requiresSkill.trim().replace(/^\//, ''), projectDir)
+      : 'has a "requiresSkill" that is not a skill\'s name';
+    if (why) {
+      console.log(`  DEAD       ${id} — ${why}${tag}`);
+      dead++;
+      return;
+    }
   }
   const payload = probe(rule);
   if (!payload) {
@@ -148,6 +165,7 @@ let failed = dead + problems.length;
 
 // Cases are how a regex rule earns "live", and how a rule proves it stays off the paths it should
 // not touch. Format: [{ "label": …, "payload": {…}, "expect": "rule-id"|null, "verdict": "block" }]
+// "loaded": ["skill"] asks as a session that has loaded those skills.
 // `verdictFor` lets a caller say what a case should now produce when the rules file has changed a
 // rule's action since the case was written.
 const SEVERITY = { none: 0, warn: 1, ask: 2, block: 3 };
@@ -159,7 +177,7 @@ const SEVERITY = { none: 0, warn: 1, ask: 2, block: 3 };
 function runCases(cases, source, verdictFor = (c) => c.verdict, inherited = false) {
   console.log(`\n${cases.length} case(s) from ${source}`);
   for (const c of cases) {
-    const got = fire(c.payload);
+    const got = fire(c.payload, c.loaded);
     const wantId = c.expect ?? null;
     const wantVerdict = verdictFor(c) ?? (wantId ? null : 'none');
     let ok = got.id === wantId && (!wantVerdict || got.verdict === wantVerdict);

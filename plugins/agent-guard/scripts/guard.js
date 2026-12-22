@@ -14,6 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const { actionOf, findConfig, matchRules, modeOf, resolve } = require('./rules');
+const { forCall } = require('./skills');
 
 const projectDir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 
@@ -62,7 +63,7 @@ function main() {
   // A preset that cannot be found, an override aimed at nothing or a broken regex is reported
   // and skipped; the rest of the set still holds.
   const { rules, problems } = resolve(found.config, { label: path.basename(found.file) });
-  const { hits, broken, subject } = matchRules(rules, payload, projectDir);
+  const { hits, broken, subject } = matchRules(rules, payload, projectDir, forCall(payload, projectDir));
   const { mode, problem } = modeOf(found.config);
   const notes = [...problems, ...broken, ...(problem ? [problem] : [])].map((p) => `agent-guard: ${p}. Tell the owner.`);
 

@@ -181,7 +181,12 @@ const SAME_AS = {
 // matches; a rule that declares none matches nothing, since the alternative is an empty rule
 // silently blocking the whole session. A rule that throws (a broken regex, a `tools` that is not
 // a list) is skipped and named in `broken`, and never takes the rules beside it down with it.
-function matchRules(rules, payload, projectDir) {
+//
+// `requiresSkill` narrows a match rather than making one: a rule whose conditions hold is a hit only
+// while the skill it names is not loaded, and its message then ends with how to load it. `need`
+// answers that (skills.js, forCall). A caller that cannot know, as the Stop hook cannot, leaves it
+// out, and such a rule stays quiet there.
+function matchRules(rules, payload, projectDir, need = null) {
   const tool = String(payload.tool_name || '');
   const same = SAME_AS[tool] ? SAME_AS[tool](payload.tool_input || {}) : null;
   const names = same ? [tool, same.tool] : [tool];
@@ -209,7 +214,14 @@ function matchRules(rules, payload, projectDir) {
         [rule.content, () => body.includes(rule.content)],
         [rule.contentRegex, () => regex(rule.contentRegex).test(body)],
       ].filter(([value]) => value);
-      if (tests.length && tests.every(([, test]) => test())) hits.push(rule);
+      if (!tests.length || !tests.every(([, test]) => test())) continue;
+      if (rule.requiresSkill === undefined) {
+        hits.push(rule);
+        continue;
+      }
+      const missing = need ? need(rule.requiresSkill, filePath) : null;
+      if (missing && missing.problem) broken.push(`rule "${rule.id || 'unnamed'}" ${missing.problem}, and is skipped`);
+      else if (missing) hits.push({ ...rule, message: [rule.message, missing.how].filter(Boolean).join(' ') });
     } catch (e) {
       broken.push(`rule "${rule.id || 'unnamed'}" is malformed (${e.message}) and is skipped`);
     }

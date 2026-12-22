@@ -3,7 +3,7 @@
 Turns a project's written rules into rules that actually hold.
 
 A rule in `AGENTS.md` or `CLAUDE.md` is advisory: it works only while the agent reads it and keeps
-reading it. This plugin registers four hooks, so the rules it carries are enforced by the harness
+reading it. This plugin registers six hooks, so the rules it carries are enforced by the harness
 whether or not anything was read:
 
 - **`PreToolUse`** (`scripts/guard.js`) sees every `Edit`, `Write`, `Bash` and `PowerShell` call
@@ -13,6 +13,9 @@ whether or not anything was read:
   loads, which `PreToolUse` never sees. They meet the `Bash` and `PowerShell` rules. A blocked one
   does not run, and the model reads `[not run: blocked by hook: …]` with the rule's message where
   its output would have been. An ask is refused the same way: Claude Code cannot ask there.
+- **`PostToolUse`** on the Skill tool and **`UserPromptExpansion`** (`scripts/skills.js`) write down
+  which skills the session has loaded, by the model or typed by the owner, for rules that wait for
+  one. See [Rules that wait for a skill](#rules-that-wait-for-a-skill). They block nothing.
 - **`ConfigChange`** (`scripts/config.js`) runs when a settings file changes on disk mid-session.
   It refuses the reload when the new file turns the guard off, by the project's own
   `guard-off-in-settings` rule (`standard`), so a script cannot do what an `Edit` may not. The
@@ -243,6 +246,7 @@ See [`examples/agent-guard.cases.example.json`](examples/agent-guard.cases.examp
 | `pathRegex` | Regular expression against the file path. |
 | `command` / `commandRegex` | The same, against a shell command. Needs `"tools": ["Bash"]` or `["Bash", "PowerShell"]`. |
 | `content` / `contentRegex` | Matched against the whole tool input as JSON, so it sees the text being written. A newline in it is `\n`. |
+| `requiresSkill` | A skill's name. The rule fires only until that skill is loaded. See [Rules that wait for a skill](#rules-that-wait-for-a-skill). |
 | `action` | `"block"` (default), `"ask"` or `"warn"`. |
 | `onStop` | `false` keeps a content rule out of the Stop hook's re-check. |
 
@@ -263,7 +267,50 @@ declares no conditions matches nothing rather than everything.
 Paths are resolved to absolute and normalised to forward slashes before matching, so one pattern
 covers POSIX, Windows and UNC paths alike.
 
-See `examples/agent-guard.example.json` for every shape in one file.
+See `examples/agent-guard.example.json` for the shapes in one file, all but `requiresSkill`, which
+needs a skill to name.
+
+## Rules that wait for a skill
+
+A skill says how a kind of work is done here, and it helps only if it was read before the work. This
+rule makes sure of it:
+
+```json
+{
+  "id": "migrations-skill",
+  "path": "/database/migrations/",
+  "requiresSkill": "migrations",
+  "message": "Migrations in this project follow rules of their own."
+}
+```
+
+An edit under `database/migrations/` is refused until the `migrations` skill has been loaded in this
+conversation. The guard adds what to do to the message ("Load the skill "migrations" first: call
+the Skill tool…"), the agent loads it and makes the call again. After that the rule is silent.
+`action` works as for any rule: `warn` only reminds.
+
+- **What counts as loaded**: the model calling the Skill tool, or the owner typing `/migrations`. It
+  lasts as long as the session, a resume and a compaction included; `/clear` starts over.
+- **A subagent has a context of its own**, so it loads the skill itself, whatever the main
+  conversation has. One that carries the skill in its file (`skills:`) already has it. Give it to an
+  agent that has no Skill tool this way, or the rule stops that agent for good.
+- **The name** is what you would type after the slash: a skill in the project's `.claude/skills`, in a
+  package's own above the edited file, or in your user folder, or `plugin:skill` for a plugin's. Commands in
+  `.claude/commands` count too.
+- **A skill nobody can load** never blocks. If there is no such skill, or it runs in a fork
+  (`context: fork`, where its text stays), the rule is skipped, the model is asked to tell the
+  owner, and `check.js` reports it `DEAD`. A plugin's skill cannot be looked up, so its name is
+  taken as written. A skill bundled with Claude Code has no file, so it cannot be named here.
+- **A skill only the owner may load** (`disable-model-invocation: true`) is asked of the owner.
+- The rule needs a condition of its own (a path, a command): `requiresSkill` alone matches nothing.
+  The Stop hook does not check it, so a file written by a script gets past it.
+
+A case can ask as a session that has the skill:
+
+```json
+{ "label": "with the skill", "loaded": ["migrations"], "expect": null,
+  "payload": { "tool_name": "Write", "tool_input": { "file_path": "database/migrations/a.sql", "content": "x" } } }
+```
 
 ## Installing where Claude Code runs
 
@@ -334,7 +381,7 @@ cannot disarm everything in silence.
 node scripts/selftest.js
 ```
 
-73 cases covering both path conventions, tool scoping (`Monitor` and `NotebookEdit` included), a skill's shell commands, settings reloads and the owner told of a refused one, observe mode, the three actions and which one wins, the
+91 cases covering both path conventions, tool scoping (`Monitor` and `NotebookEdit` included), a skill's shell commands, settings reloads and the owner told of a refused one, rules that wait for a skill, observe mode, the three actions and which one wins, the
 log, the escape hatch, every fail-open path, how presets resolve (order, replacement, `actions`,
 diamonds and cycles), the Stop hook's text re-check and gate, and `check.js` catching a slow
 pattern. Run it after touching the engine.

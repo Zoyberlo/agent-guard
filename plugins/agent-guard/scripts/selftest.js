@@ -613,6 +613,158 @@ gitCheck('stop gate: a clean tree runs nothing', () => {
   return out.code === 0 && !fs.existsSync(runs);
 });
 
+// --- requiresSkill: a call waits until the skill it names is loaded ----------------------------
+
+const SKILLS = path.join(__dirname, 'skills.js');
+const NEEDS = {
+  rules: [{ id: 'needs-migrations', path: '/database/migrations/', requiresSkill: 'agtest-migrations', message: 'Migrations have rules of their own.' }],
+};
+let sessions = 0;
+
+// A project with skills and agents in it, one session, and what the hooks say to it. `files` are
+// written under the project; the user's own skills are out of the way.
+function inSession(config, files, fn) {
+  const dir = makeProject(config);
+  for (const [rel, body] of Object.entries({ '.claude/skills/agtest-migrations/SKILL.md': '---\nname: agtest-migrations\ndescription: x\n---\nbody\n', ...files })) {
+    if (body === null) continue;
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dir, rel), body);
+  }
+  const session_id = `selftest-skills-${process.pid}-${++sessions}`;
+  const record = path.join(os.tmpdir(), `agent-guard-skills-${session_id}.log`);
+  const hook = (script, payload) => {
+    const r = spawnSync(process.execPath, [script], {
+      input: JSON.stringify({ session_id, ...payload }),
+      encoding: 'utf8',
+      env: { ...process.env, CLAUDE_PROJECT_DIR: dir, CLAUDE_CONFIG_DIR: path.join(dir, 'no-user-dir') },
+    });
+    let out = {};
+    try {
+      out = JSON.parse(r.stdout || '{}').hookSpecificOutput || {};
+    } catch {}
+    return { code: r.status, stderr: r.stderr || '', out, context: out.additionalContext || '' };
+  };
+  const s = {
+    dir,
+    recorded: () => fs.existsSync(record),
+    edit: (rel = 'database/migrations/a.php', extra = {}) => hook(GUARD, { ...edit(path.join(dir, rel)), ...extra }),
+    call: (payload) => hook(GUARD, payload),
+    // The model calls the Skill tool.
+    load: (skill = 'agtest-migrations', response = {}, extra = {}) =>
+      hook(SKILLS, { hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill }, tool_response: { success: true, commandName: skill, ...response }, ...extra }),
+    // The owner types /name.
+    type: (command_name = 'agtest-migrations') => hook(SKILLS, { hook_event_name: 'UserPromptExpansion', expansion_type: 'slash_command', command_name }),
+  };
+  try {
+    return fn(s);
+  } finally {
+    fs.rmSync(record, { force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+check('skill: a call waits for the skill, and goes through once the model loads it', () =>
+  inSession(NEEDS, {}, (s) => {
+    const before = s.edit();
+    s.load();
+    return before.code === 2 && before.stderr.includes('Migrations have rules of their own. Load the skill "agtest-migrations" first') && s.edit().code === 0;
+  }));
+
+check('skill: typed by the owner counts as loaded', () =>
+  inSession(NEEDS, {}, (s) => (s.type(), s.edit().code === 0)));
+
+check('skill: another skill does not count, nor does a load that failed', () =>
+  inSession(NEEDS, {}, (s) => {
+    s.load('agtest-other');
+    s.load('agtest-migrations', { success: false });
+    return s.edit().code === 2;
+  }));
+
+check('skill: a call the rule does not match never waits', () =>
+  inSession(NEEDS, {}, (s) => s.edit('app/a.php').code === 0));
+
+check('skill: a subagent and the main conversation each load their own', () =>
+  inSession(NEEDS, {}, (s) => {
+    const agent = { agent_id: 'a1', agent_type: 'general-purpose' };
+    s.load(undefined, {}, agent);
+    return s.edit(undefined, agent).code === 0 && s.edit().code === 2 && s.edit(undefined, { ...agent, agent_id: 'a2' }).code === 2;
+  }));
+
+check('skill: an agent started with the skill in its file is not asked for it', () =>
+  inSession(NEEDS, {
+    '.claude/agents/one.md': '---\nname: migrator\nskills:\n  - other\n  - agtest-migrations\ntools: Write\n---\nbody\n',
+    '.claude/agents/inline.md': '---\nskills: [other, "agtest-migrations"]\n---\nbody\n',
+    '.claude/agents/none.md': '---\nname: none\ntools: Write\n---\nskills: agtest-migrations\n',
+  }, (s) =>
+    s.edit(undefined, { agent_id: 'a1', agent_type: 'migrator' }).code === 0 &&
+    s.edit(undefined, { agent_id: 'a2', agent_type: 'inline' }).code === 0 &&
+    s.edit(undefined, { agent_id: 'a3', agent_type: 'none' }).code === 2));
+
+check('skill: a skill that does not exist is reported, not waited for', () =>
+  inSession(NEEDS, { '.claude/skills/agtest-migrations/SKILL.md': null }, (s) => {
+    const r = s.edit();
+    return r.code === 0 && r.context.includes('rule "needs-migrations" requires the skill "agtest-migrations", and there is no') && r.context.includes('Tell the owner');
+  }));
+
+check('skill: a skill that runs in a fork can never be loaded, so it is reported too', () =>
+  inSession(NEEDS, { '.claude/skills/agtest-migrations/SKILL.md': '---\ncontext: fork\n---\nbody\n' }, (s) => {
+    s.load('agtest-migrations', { status: 'forked' });
+    const r = s.edit();
+    return r.code === 0 && r.context.includes('runs in a fork') && !s.recorded();
+  }));
+
+check('skill: one only the owner may load is asked of the owner', () =>
+  inSession(NEEDS, { '.claude/skills/agtest-migrations/SKILL.md': '---\ndisable-model-invocation: true\n---\nbody\n' }, (s) => {
+    const before = s.edit();
+    s.type();
+    return before.code === 2 && before.stderr.includes('ask them to type /agtest-migrations') && s.edit().code === 0;
+  }));
+
+check('skill: a package\'s own skill is found from the file being edited', () =>
+  inSession(NEEDS, { '.claude/skills/agtest-migrations/SKILL.md': null, 'packages/api/.claude/skills/agtest-migrations/SKILL.md': 'body\n' }, (s) =>
+    s.edit('packages/api/database/migrations/a.php').code === 2 && s.edit().code === 0));
+
+check('skill: a plugin\'s skill is taken at its word, and matched by its full name', () =>
+  inSession({ rules: [{ ...NEEDS.rules[0], requiresSkill: 'acme:migrations' }] }, {}, (s) => {
+    const before = s.edit();
+    s.load('migrations');
+    const wrong = s.edit();
+    s.load('acme:migrations');
+    return before.code === 2 && wrong.code === 2 && s.edit().code === 0;
+  }));
+
+check('skill: its own shell commands do not wait for it', () =>
+  inSession({ rules: [{ id: 'migrate', tools: ['Bash'], command: 'artisan migrate', requiresSkill: 'agtest-migrations', message: 'm' }] }, {}, (s) => {
+    const call = { tool_name: 'Bash', tool_input: { command: 'php artisan migrate:status' } };
+    return s.call(call).code === 2 && s.call({ ...call, hook_event_name: 'PreSkillShellCommand', command_name: 'agtest-migrations' }).code === 0;
+  }));
+
+check('skill: ask, warn and observe mode hold as for any rule', () =>
+  ['ask', 'warn'].every((action) =>
+    inSession({ rules: [{ ...NEEDS.rules[0], action }] }, {}, (s) => {
+      const r = s.edit();
+      s.load();
+      const after = s.edit();
+      return r.code === 0 && r.context.includes('Load the skill') && (r.out.permissionDecision === 'ask') === (action === 'ask') && !after.context;
+    })) &&
+  inSession({ ...NEEDS, mode: 'observe' }, {}, (s) => s.edit().code === 0 && s.edit().context.includes('would block this')));
+
+check('skill: a rule with nothing but requiresSkill, or a broken one, holds no call', () =>
+  inSession({ rules: [{ id: 'bare', requiresSkill: 'agtest-migrations', message: 'm' }] }, {}, (s) => s.edit().code === 0) &&
+  inSession({ rules: [{ ...NEEDS.rules[0], requiresSkill: ['a', 'b'] }] }, {}, (s) => {
+    const r = s.edit();
+    return r.code === 0 && r.context.includes('not a skill\'s name');
+  }));
+
+check('skill: nothing is written down where no rule asks', () =>
+  inSession(RULES, {}, (s) => (s.load(), s.type(), !s.recorded())));
+
+check('skill: both ways of loading are hooked up', () => {
+  const { hooks } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'hooks', 'hooks.json'), 'utf8'));
+  const runs = (event) => hooks[event].some((h) => h.hooks.some((x) => x.command.includes('scripts/skills.js')));
+  return runs('PostToolUse') && hooks.PostToolUse[0].matcher === 'Skill' && runs('UserPromptExpansion');
+});
+
 // --- check.js: a rule that never answers is caught before it ships -----------------------------
 
 const CHECK = path.join(__dirname, 'check.js');
@@ -634,6 +786,26 @@ check('check: the same rule written with one stretch is not', () => {
     rules: [{ id: 'linear', tools: ['Bash'], command: 'git push', commandRegex: '\\bgit\\s+push\\b[^;&|\\n]*\\s--tags\\b', message: 'x' }],
   });
   return !/SLOW/.test(r.out);
+});
+
+check('check: requiresSkill is proven by its own path and by a session that has the skill', () => {
+  const dir = makeProject(NEEDS);
+  fs.mkdirSync(path.join(dir, '.claude', 'skills', 'agtest-migrations'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.claude', 'skills', 'agtest-migrations', 'SKILL.md'), 'body\n');
+  const payload = { tool_name: 'Write', tool_input: { file_path: 'database/migrations/a.php', content: 'x' } };
+  const cases = path.join(dir, 'cases.json');
+  fs.writeFileSync(cases, JSON.stringify([
+    { label: 'not loaded', payload, expect: 'needs-migrations', verdict: 'block' },
+    { label: 'loaded', payload, loaded: ['agtest-migrations'], expect: null },
+  ]));
+  const r = spawnSync(process.execPath, [CHECK, '--project', dir, '--cases', cases], { encoding: 'utf8' });
+  fs.rmSync(dir, { recursive: true, force: true });
+  return r.status === 0 && /live\s+needs-migrations/.test(r.stdout) && !/FAIL/.test(r.stdout);
+});
+
+check('check: a rule that waits for a skill nobody has is dead', () => {
+  const r = checkRules(NEEDS);
+  return r.code === 1 && /DEAD\s+needs-migrations — requires the skill "agtest-migrations", and there is no/.test(r.out);
 });
 
 let passed = 0;

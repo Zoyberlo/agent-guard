@@ -192,12 +192,14 @@ solved task without lowering the solve rate, or raises the solve rate.
 Left to itself, an agent loaded a skill 0 times in 10; injected by a hook, the same skill cut cost
 by 10.3% (report D). So:
 
-- **`requiresSkill`**, a new condition. A rule names a skill, and a call it matches is refused
-  until that skill has been loaded in this session; the message says which one. "Before editing
-  `database/migrations/`, load the migrations skill." It needs state between calls: a PostToolUse
-  hook on the Skill tool records what was loaded, per session, as the Stop hook already keeps
-  per-session state. The Skill tool's input is checked on a live session first.
-- **A short list at session start**: which skills the project has and when each applies. Benched
+- [x] **`requiresSkill`**, a new condition. A rule names a skill, and a call it matches is refused
+  until that skill has been loaded in this conversation; the message says which one and how. "Before
+  editing `database/migrations/`, load the migrations skill." The Skill tool's own hook hears of one
+  way to load a skill out of three, so the owner's `/name` and a subagent's `skills:` are followed
+  too ([skill loading](docs/research/2026-12-22-skill-loading.md)). A skill that cannot be loaded
+  is reported and never blocks. Checked on live sessions. Not measured: what it is worth waits for
+  a rule that needs the answer.
+- [ ] **A short list at session start**: which skills the project has and when each applies. Benched
   against no list.
 
 ### Skills written to a standard
