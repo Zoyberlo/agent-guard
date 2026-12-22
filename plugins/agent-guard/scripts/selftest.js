@@ -1017,7 +1017,7 @@ const shell = (command) => ({ tool_name: 'Bash', tool_input: { command } });
 const OWN = {
   _note: 'kept',
   rules: [
-    { id: 'my-force-push', tools: ['Bash'], commandRegex: 'git\\s+push\\s+--force', message: 'm' },
+    { id: 'my-force-push', tools: ['Bash'], commandRegex: 'git\\s+push\\s+--force(?![\\w-])', message: 'm' },
     { id: 'my-env', tools: ['Bash'], action: 'block', command: 'setx ', message: 'm' },
     { id: 'blades', path: '/views/', message: 'm' },
     { id: 'untested', path: '/untested/', message: 'm' },
@@ -1051,8 +1051,30 @@ check('samples: a call for every alternative of a pattern, or a word that it cou
   return git.whole && ['git add', 'git commit', 'git push', 'git push --tags'].every((s) => git.all.includes(s)) && !patternStrings('(?<a>x)\\k<a>').whole;
 });
 
+// timeout, sudo -u and a path in front of a command once took it past every rule that blocks.
+check('baseline: a command is stopped behind whatever runs it', () => {
+  const { matchRules, resolve, unmark } = require('./rules');
+  const { rules } = resolve({ extends: 'baseline' });
+  const cases = JSON.parse(unmark(fs.readFileSync(path.join(__dirname, '..', 'presets', 'baseline.cases.json'), 'utf8')));
+  const runs = ['then ', 'exec ', 'time ', 'nohup ', 'env -i A=1 ', 'A=1 B=2 ', 'sudo ', 'sudo -u me ', 'sudo -n ', 'doas ', 'timeout 5 ', 'timeout -k 5 60 ', 'nice -n 5 ', 'setsid ', 'stdbuf -oL ', 'xargs -0 ', 'x=$(', '(', '! ', "bash -c '", 'echo a | ', 'echo a && ', 'echo a\n', 'timeout 5 sudo -u me nice '];
+  const own = cases.filter((c) => c.expect && /^[a-zA-Z]/.test(c.payload.tool_input.command || ''));
+  const missed = own.flatMap((c) => runs.filter((run) => {
+    const payload = { ...c.payload, tool_input: { command: run + c.payload.tool_input.command } };
+    return !matchRules(rules, payload, '/p').hits.length;
+  }).map((run) => `${run}${c.payload.tool_input.command}`));
+  if (missed.length) console.log(missed.slice(0, 5));
+  return own.length > 80 && !missed.length;
+});
+
 const migrated = (config, cases = [], more = {}) => require('./migrate').propose({ config, cases, projectDir: '/p', ...more });
 const fate = (p, id) => (p.dropped.some((d) => d.rule.id === id) ? 'gone' : 'kept');
+
+check('migrate: a pattern with no end reaches longer options, and the preset must hold those too', () => {
+  const rule = (end) => ({ id: 'force', tools: ['Bash'], commandRegex: `\\bgit\\s+push\\s+--force${end}`, message: 'm' });
+  const open = migrated({ rules: [rule('')] });
+  const closed = migrated({ rules: [rule('(?![\\w-])')] });
+  return fate(open, 'force') === 'kept' && fate(closed, 'force') === 'gone';
+});
 
 check('migrate: a rule goes only whole: a case for one half does not speak for the other', () => {
   const rule = (more) => ({ id: 'no-secrets', contentRegex: `AKIA[0-9A-Z]{16}${more}`, message: 'm' });

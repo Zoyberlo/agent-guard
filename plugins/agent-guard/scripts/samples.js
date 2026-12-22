@@ -143,6 +143,14 @@ const unescape = (text) => {
   }
 };
 
+// A longer word that a pattern without an end also reaches: `push --force` with nothing after it stops
+// --force-with-lease as well. Only words that exist, so that no rule is kept over a made-up one.
+const LONGER = ['--force-with-lease', '--no-verify-signatures', '--all-namespaces', '--volumes-from', '--delete-excluded'];
+const longer = (command) => LONGER.flatMap((word) => {
+  const at = [...word.matchAll(/-/g)].map((m) => word.slice(0, m.index)).filter((short) => /^--\w/.test(short));
+  return at.filter((short) => new RegExp(`${short}(?![\\w-])`).test(command)).map((short) => command.replace(new RegExp(`${short}(?![\\w-])`), word));
+});
+
 // { calls, whole }: tool calls that `stops` confirms the rule stops, and whether every string its
 // patterns gave could be made into one.
 function samplesOf(rule, tools, stops) {
@@ -176,9 +184,12 @@ function samplesOf(rule, tools, stops) {
         whole = false;
         continue;
       }
-      const key = tool + JSON.stringify(input);
-      if (!seen.has(key)) calls.push({ tool_name: tool, tool_input: input });
-      seen.add(key);
+      const reached = input.command ? longer(input.command).map((c) => ({ command: c })).filter((t) => stops({ tool_name: tool, tool_input: t })) : [];
+      for (const one of [input, ...reached]) {
+        const key = tool + JSON.stringify(one);
+        if (!seen.has(key)) calls.push({ tool_name: tool, tool_input: one });
+        seen.add(key);
+      }
     }
   }
   return { calls, whole: whole && calls.length > 0 };

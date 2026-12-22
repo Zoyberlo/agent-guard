@@ -428,7 +428,7 @@ cannot disarm everything in silence.
 node scripts/selftest.js
 ```
 
-123 cases covering both path conventions, tool scoping (`Monitor` and `NotebookEdit` included), a skill's shell commands, settings reloads and the owner told of a refused one, rules that wait for a skill, what the doctor makes of a broken setup, environments, the schema, `init` and `migrate`, observe mode, the three actions and which one wins, the
+125 cases covering both path conventions, tool scoping (`Monitor` and `NotebookEdit` included), a skill's shell commands, settings reloads and the owner told of a refused one, rules that wait for a skill, what the doctor makes of a broken setup, environments, the schema, `init` and `migrate`, observe mode, the three actions and which one wins, the
 log, the escape hatch, every fail-open path, how presets resolve (order, replacement, `actions`,
 diamonds and cycles), the Stop hook's text re-check and gate, and `check.js` catching a slow
 pattern. Run it after touching the engine.

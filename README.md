@@ -108,9 +108,9 @@ rule of the project's own with the same `id` replaces the inherited one.
 
 | level | rules | holds |
 | --- | --- | --- |
-| `baseline` | 12 | only what cannot be undone and has a safe alternative: `rm -rf ~` or a drive (cmd's `rd` and `del`, `/mnt/c` from WSL included), the same reached through `find -delete`, `xargs rm` or a listing piped into `Remove-Item`, `rm -rf "$DIR/"` with `DIR` unchecked, a delete deferred into a `trap` or a script, a directory named `~`, a plain force push, `git reset --hard`, `git clean -f`, hand edits under `.git/`, deleting Docker volumes, `wsl --unregister`. Also through `git.exe`, `cmd /c` and `wsl.exe -e`. Everything blocks. |
-| `standard` | 67 | `baseline`, plus traps that quietly give a wrong result, secrets, files only the owner changes |
-| `strict` | 72 | `standard` with its warnings promoted; the agent changes no repository state and no infrastructure |
+| `baseline` | 14 | only what cannot be undone and has a safe alternative: `rm -rf ~`, a system directory or a drive (cmd's `rd` and `del`, `/mnt/c` from WSL included), the same reached through `find -delete`, `xargs rm` or a listing piped into `Remove-Item`, `rm -rf "$DIR/"` with `DIR` unchecked, a delete deferred into a `trap` or a script, a directory named `~`, a plain force push, `git reset --hard`, `git clean -f`, hand edits under `.git/`, deleting Docker volumes, `wsl --unregister`, writing over a disk, `chmod -R` on the root. Also through `git.exe`, `cmd /c`, `wsl.exe -e`, `timeout` and `sudo -u`. Everything blocks. |
+| `standard` | 69 | `baseline`, plus traps that quietly give a wrong result, secrets, files only the owner changes |
+| `strict` | 74 | `standard` with its warnings promoted; the agent changes no repository state and no infrastructure |
 
 | add-on | for |
 | --- | --- |

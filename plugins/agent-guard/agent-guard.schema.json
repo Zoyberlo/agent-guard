@@ -66,7 +66,7 @@
             "warn",
             "off"
           ],
-          "description": "baseline: block by default. A delete aimed at the filesystem root or a home directory."
+          "description": "baseline: block by default. A delete aimed at the filesystem root, a system directory or a home directory."
         },
         "bulk-delete-root-or-home": {
           "enum": [
@@ -139,6 +139,24 @@
             "off"
           ],
           "description": "baseline: block by default. git clean deletes untracked files for good, and with -x the ignored ones too, which is where .env and local config live."
+        },
+        "wipe-disk": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "baseline: block by default. This writes over a disk or a partition."
+        },
+        "system-permissions": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "baseline: block by default. This changes the owner or the permissions of everything under the filesystem root or a system directory."
         },
         "git-internals": {
           "enum": [

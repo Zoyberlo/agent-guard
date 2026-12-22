@@ -4,6 +4,32 @@ What changed in each version of the agent-guard plugin, newest first. Rule ids, 
 preset names are a contract: a change to one is listed here, with what a project has to do about
 it. "Nothing to do" is said when that is the case.
 
+## Unreleased
+
+Found by testing 0.6.1 harder: about 130 ways round the rules, 1,600 made-up projects through
+`migrate`, 236 runs of the hooks on broken input, and every rule timed on real and hostile lines.
+
+### Added
+
+- **`wipe-disk`** (`baseline`): `dd of=/dev/sda`, `mkfs`, `wipefs`, `Format-Volume`, `diskpart`.
+- **`system-permissions`** (`baseline`): `chmod -R` or `chown -R` on the root or a system directory, and
+  `icacls /T` on a drive.
+- `rm-root-or-home` also stops a delete of a whole system directory (`/etc`, `/usr`, `C:\Windows`),
+  of another user's home (`~deploy`), by `shred`, by `[IO.Directory]::Delete`, and in the other case
+  (`remove-item`, `RD /S`, `%userprofile%`).
+- `bulk-delete-root-or-home` stops a mirror over a home: `rsync --delete empty/ ~/`, `robocopy /MIR`.
+
+### Fixed
+
+- **A word in front of a command took it past every rule that blocks.** `timeout 60 git push --force`,
+  `sudo -u me rm -rf ~`, `nice`, `doas`, `setsid`, `env -i`, `xargs`, `\rm` and `/usr/bin/rm` are seen now.
+- `force-push` missed `--mirror` and a quoted `"+main"`; `discard-uncommitted` missed
+  `checkout --force` and `switch --discard-changes`.
+- `guard-files-by-shell` missed the rules file moved away, emptied by `truncate`, or taken from an older
+  commit. `env-read-via-shell` missed `base64 .env`.
+- `migrate` let a rule go whose pattern has no end: `push --force` with nothing after it also stops
+  `--force-with-lease`, which the preset lets through.
+
 ## 0.6.1 (2026-12-22)
 
 The rules were put to 129,000 calls from past sessions

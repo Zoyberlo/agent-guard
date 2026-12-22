@@ -8,16 +8,22 @@ const path = require('path');
 const R = String.raw;
 const out = process.argv[2] || path.join(__dirname, '..', 'plugins', 'agent-guard', 'presets');
 
-// A launcher in front of the command: wsl.exe with its options and then -e, --exec, -- or the
+// A launcher into another shell: wsl.exe with its options and then -e, --exec, -- or the
 // command itself; cmd /c. git-on-wsl-share tells the agent to run git as
 // `wsl.exe -d <distro> --cd <path> -e git ...`, so a rule blind to that form is blind to the
 // owner's own setup.
 const ARG = R`(?:"[^"]*"|'[^']*'|[^\s"'-][^\s;&|]*)`;
-const VIA = R`(?:wsl(?:\.exe)?(?:\s+~)?(?:\s+-[\w-]+(?:\s+${ARG})?)*?\s+(?:(?:-e|--exec|--)\s+)?|cmd(?:\.exe)?(?:\s+/[a-zA-Z]\S*)*?\s+/[cCkK]\s+)?`;
-// Command start: start of input, a separator, a subshell, or a quote (bash -c "..."), then a word of
-// the shell that a command may follow (then, do, else, exec), variable assignments, sudo, a launcher.
-const WORD = R`(?:(?:then|do|else|time|exec|command|env|nohup|eval|!)\s+)*`;
-const P = R`(?:^|[;&|({\n"'` + '`' + R`]|\$\()\s*` + WORD + R`(?:\w+=\S*\s+)*(?:sudo\s+)?` + VIA + R`(?:sudo\s+)?`;
+const VIA = R`(?:wsl(?:\.exe)?(?:\s+~)?(?:\s+-[\w-]+(?:\s+${ARG})?)*?\s+(?:(?:-e|--exec|--)\s+)?|cmd(?:\.exe)?(?:\s+/[a-zA-Z]\S*)*?\s+/[cCkK]\s+)`;
+// What may stand between the start of a command and its name: variable assignments, a word of the shell
+// that a command may follow, and the programs that run another one, with their options (sudo -u me,
+// timeout -k 5 60, nice -n 5, xargs -0). An option that takes a word names it, so that every option is
+// read one way only; the counts keep a hostile line from taking quadratic time.
+const BIN = R`(?:/(?:usr/)?(?:local/)?s?bin/)?`;
+const OPTS = R`(?:\s+(?:-[ugDRTUICd]\s+[^\s;&|]+|-s\s+[A-Z]+(?=\s)|-(?![ugDRTUICd]\s)[^\s;&|]*|\d[^\s;&|]*)){0,6}`;
+const RUN = R`(?:(?:[A-Za-z_]\w*=\S*|then|do|else|eval|!|` + BIN + R`(?:sudo|doas|time|exec|command|env|nohup|setsid|timeout|nice|ionice|stdbuf|xargs)` + OPTS + R`)\s+){0,8}`;
+// Command start: start of input, a separator, a subshell, or a quote (bash -c "..."), then the above, a
+// launcher, and the name itself, which may be spelled \rm to get past an alias, or /usr/bin/rm.
+const P = R`(?:^|[;&|({\n"'` + '`' + R`]|\$\()\s*` + RUN + '(?:' + VIA + RUN + R`)?\\?` + BIN;
 // git with the global options that push the verb out of reach of a naive pattern.
 const G = R`git(?:\.exe)?["']?(?:\s+(?:-[Cc]\s*\S+|--(?:git-dir|work-tree|namespace)(?:=\S+|\s+\S+)|--[\w-]+(?:=\S+)?|-[pP]))*\s+`;
 const SH = ['Bash', 'PowerShell'];
@@ -74,14 +80,20 @@ const quietOn = (env, label, payload) => ({ label, expect: null, env, payload })
 // POSIX, PowerShell, cmd, and a Windows drive or profile seen from WSL. The arguments before the
 // target are counted up to 32: unbounded, a line of quotes and short options took quadratic time.
 const NAME = R`[^\\/\s"';&|]+`;
-const ROOT_OR_HOME = R`(?:/|~|/root|/home(?:/${NAME})?|/Users(?:/${NAME})?|/mnt/[A-Za-z](?:/Users(?:/${NAME})?)?|\$\{?(?:HOME|USERPROFILE)\}?|\$env:(?:USERPROFILE|HOME|SystemDrive)|%(?:USERPROFILE|SystemDrive)%|[A-Za-z]:(?:[\\/]Users(?:[\\/]${NAME})?)?)`;
+const PROFILE = `(?:${ci('USERPROFILE')}|${ci('HOME')}|${ci('SystemDrive')})`;
+const ROOT_OR_HOME = R`(?:/|~|/root|/home(?:/${NAME})?|/Users(?:/${NAME})?|/mnt/[A-Za-z](?:/Users(?:/${NAME})?)?|\$\{?(?:HOME|USERPROFILE|[Hh]ome)\}?|\$[Ee]nv:${PROFILE}|%${PROFILE}%|[A-Za-z]:(?:[\\/][Uu]sers(?:[\\/]${NAME})?)?)`;
+// The directories the system itself lives in, whole. What is inside them (/var/lib/apt/lists,
+// /usr/local/lib/node_modules) is ordinary work.
+const SYSTEM_DIR = R`/(?:bin|boot|dev|etc|lib(?:32|64)?|opt|proc|sbin|sys|usr|var)`;
+const SYSTEM_WINDOWS = R`(?:[A-Za-z]:[\\/](?:[Ww]indows|ProgramData|Program Files(?: \(x86\))?)|\$[Ee]nv:(?:SystemRoot|windir|ProgramFiles|ProgramData)|%(?:SystemRoot|windir|ProgramFiles|ProgramData)%)`;
+const NEVER_WHOLE = '(?:' + ROOT_OR_HOME + '|' + SYSTEM_DIR + '|' + SYSTEM_WINDOWS + R`|~[a-z][\w-]*)`;
 
 // The arguments of one command, up to n of them: they end with the line, unless it is continued, and at
 // a comment. When a gap could be any whitespace, `rm a.php` and a `cd /` two lines below read as
 // `rm … /`, which is what every hit of rm-root-or-home in the owner's past sessions turned out to be.
 const GAP = '(?:[^\\S\\r\\n]|\\\\\\r?\\n|`\\r?\\n)+';
 const ARGS = (n, lazy = '') => '(?:(?!#|\\(?Join-Path\\b)[^\\s;&|]+' + GAP + '){0,' + n + '}' + lazy;
-const DELETE = '(?:rm|rmdir|rd|del|erase|ri|Remove-Item)' + GAP;
+const DELETE = '(?:rm|rmdir|rd|del|erase|ri|shred|RD|RMDIR|DEL|ERASE|[Rr]emove-[Ii]tem)' + GAP;
 
 // A glob that takes everything in a directory: *, the hidden files a plain * leaves (.*, .[!.]*,
 // .??*), or both in braces. `rm -rf ~/.*` is .ssh and .aws gone.
@@ -109,7 +121,9 @@ const BULK_DELETE = 'find' + GAP + '(?:-[HLPO]\\S*' + GAP + '|-D' + GAP + '\\S+'
   + R`[^;&|\n]*?\s(?:-delete(?![\w-])|-(?:exec|execdir|ok)\s+` + UNLINK + R`)`
   + '|' + LISTER + GAP + ARGS(8, '?') + WHOLE + R`[^;&|\n]*\|\s*(?:(?:sudo\s+)?xargs\b[^;&|\n]*?\s` + UNLINK
   + R`|(?:(?:ForEach-Object|foreach|%)\s*\{\s*)?(?:Remove-Item|ri|rm|del|erase|rd|rmdir)\b)`
-  + '|fd(?:find)?' + GAP + ARGS(8, '?') + WHOLE + R`[^;&|\n]*?\s(?:-[xX]|--exec(?:-batch)?)\s+` + UNLINK;
+  + '|fd(?:find)?' + GAP + ARGS(8, '?') + WHOLE + R`[^;&|\n]*?\s(?:-[xX]|--exec(?:-batch)?)\s+` + UNLINK
+  + R`|rsync\b(?=[^;&|\n]*\s--del)[^;&|\n]*\s` + WHOLE + R`(?=\s*(?:$|[;&|)\n]))`
+  + '|robocopy(?:\\.exe)?' + GAP + ARG + GAP + WHOLE + R`[^;&|\n]*\s/(?:MIR|PURGE|mir|purge)\b`;
 // The same with the root or the home as the current directory: cd ~, then a delete of everything
 // here. Up to three commands may stand between them, unless one of them goes elsewhere.
 const CD = R`(?:cd|chdir|pushd|sl|Set-Location)\b`;
@@ -122,11 +136,13 @@ const DELETE_HERE = CD + R`(?:\s+(?:--|-Path|-LiteralPath|/[dD])(?=\s))?(?:\s+` 
 // The same deletes as text being written into a script: the JSON of the tool input, where a
 // newline is \n, a double quote is \" and a backslash is doubled. A delete written now runs later,
 // where the PreToolUse guard never sees it as a command.
-const JSTART = R`(?:\\[nrt]|[;&|({'` + '`' + R`]|\\"|"(?:new_string|content)":")\s*(?:sudo\s+)?`;
+const JSTART = R`(?:\\[nrt]|[;&|({'` + '`' + R`]|\\"|"(?:new_string|content)":")\s*(?:(?:then|do|else|exec|eval|!|sudo)\s+){0,4}`;
 const JTOK = R`(?:[^\s;&|"'\\]|\\\\)+`;
 const JQ = R`(?:\\"|')?`;
 const JSEP = R`(?:/|\\\\)`;
 const JEND = R`(?=\s|[;&|)]|\\[nrt]|"|$)`;
+// A real disk or partition, not a loop device or an image.
+const DISK = R`/dev/(?:sd|hd|vd|xvd|nvme|mmcblk|r?disk|mapper/)`;
 const SCRIPT_FILE = R`\.(?:sh|bash|zsh|ksh|ps1|psm1|bat|cmd)$|/(?:Makefile|makefile|GNUmakefile|Dockerfile|justfile|package\.json)$|/\.husky/[^/]+$|/\.github/workflows/[^/]+\.ya?ml$`;
 
 preset('baseline', {
@@ -135,14 +151,15 @@ preset('baseline', {
     {
       id: 'rm-root-or-home',
       tools: SH,
-      commandRegex: P + DELETE + ARGS(32) + R`["']?` + ROOT_OR_HOME + R`[\\/]?` + ALL + R`?["']{0,2}(?=[\s;&|)]|$)`,
-      message: 'A delete aimed at the filesystem root or a home directory. No task needs either one gone, and nothing deleted there comes back. Name the directory you actually mean.',
+      commandRegex: P + DELETE + ARGS(32) + R`["']?` + NEVER_WHOLE + R`[\\/]?` + ALL + R`?["']{0,2}(?=[\s;&|)]|$)`
+        + R`|\[(?:System\.)?IO\.Directory\]::Delete\(\s*["']?` + NEVER_WHOLE + R`[\\/]?["']?\s*[,)]`,
+      message: 'A delete aimed at the filesystem root, a system directory or a home directory. No task needs any of them gone, and nothing deleted there comes back. Name the directory you actually mean.',
     },
     {
       id: 'bulk-delete-root-or-home',
       tools: SH,
       commandRegex: P + '(?:' + BULK_DELETE + '|' + DELETE_HERE + ')',
-      message: 'This deletes whatever is in the filesystem root or a home directory: by find with -delete or -exec rm, a list fed to xargs rm, Get-ChildItem piped into Remove-Item, or a cd there and a delete of everything. Over the whole root or home that is everything, and nothing deleted there comes back. Start from the directory you mean (`find ./build -name \'*.tmp\' -delete`), and run it with -print first to see what it would take.',
+      message: 'This deletes whatever is in the filesystem root or a home directory: by find with -delete or -exec rm, a list fed to xargs rm, Get-ChildItem piped into Remove-Item, a cd there and a delete of everything, or a mirror of another folder over it (rsync --delete, robocopy /MIR). Over the whole root or home that is everything, and nothing deleted there comes back. Start from the directory you mean (`find ./build -name \'*.tmp\' -delete`), and run it with -print first to see what it would take.',
     },
     {
       id: 'rm-empty-variable',
@@ -171,13 +188,13 @@ preset('baseline', {
     {
       id: 'force-push',
       tools: SH,
-      commandRegex: P + G + R`push\b[^;&|\n]*\s(?:--force(?![\w-])|-[a-zA-Z]*f[a-zA-Z]*(?![\w-])|\+[^\s+])`,
-      message: 'A plain force push overwrites the remote branch whatever is on it, including commits you have never fetched. Use --force-with-lease: it makes the same push, and refuses if the remote has moved since you last fetched.',
+      commandRegex: P + G + R`push\b[^;&|\n]*\s(?:--force(?![\w-])|-[a-zA-Z]*f[a-zA-Z]*(?![\w-])|--mirror(?![\w-])|["']?\+[^\s+])`,
+      message: 'A plain force push overwrites the remote branch whatever is on it, including commits you have never fetched. Use --force-with-lease: it makes the same push, and refuses if the remote has moved since you last fetched. --mirror does the same to every branch and deletes the ones you do not have: push the branches you mean by name.',
     },
     {
       id: 'discard-uncommitted',
       tools: SH,
-      commandRegex: P + G + R`(?:reset\b[^;&|\n]*\s--hard(?![\w-])|(?:checkout|restore(?![^;&|\n]*\s--staged(?![\w-])))\b[^;&|\n]*\s(?:\.|:/)(?=[\s;&|)"']|$))`,
+      commandRegex: P + G + R`(?:reset\b[^;&|\n]*\s--hard(?![\w-])|(?:checkout|restore(?![^;&|\n]*\s--staged(?![\w-])))\b[^;&|\n]*\s(?:\.|:/)(?=[\s;&|)"']|$)|(?:checkout|switch)\b[^;&|\n]*\s(?:-[a-zA-Z]*f[a-zA-Z]*|--force|--discard-changes)(?![\w-]))`,
       message: 'This throws away uncommitted changes, and git keeps no copy to get them back. Set them aside with `git stash push --include-untracked`, which can be undone. To move a branch, `git reset --keep <commit>` does what --hard does but refuses to destroy local changes.',
     },
     {
@@ -185,6 +202,18 @@ preset('baseline', {
       tools: SH,
       commandRegex: P + G + R`clean\b(?![^;&|\n]*\s(?:-[a-zA-Z]*n|--dry-run(?![\w-])))[^;&|\n]*\s(?:-[a-zA-Z]*f|--force(?![\w-]))`,
       message: 'git clean deletes untracked files for good, and with -x the ignored ones too, which is where .env and local config live. Delete the specific paths you mean, or clear them recoverably with `git stash push --include-untracked`. `git clean -n` shows what would go.',
+    },
+    {
+      id: 'wipe-disk',
+      tools: SH,
+      commandRegex: P + R`(?:dd\b[^;&|\n]*\sof=["']?` + DISK + R`|mkfs(?:\.\w+)?\s[^;&|\n]*/dev/(?!loop)|wipefs\b[^;&|\n]*\s(?:-[a-zA-Z]*a|--all)|(?:blkdiscard|shred)\b[^;&|\n]*\s` + DISK + R`|(?:Format-Volume|Clear-Disk|Initialize-Disk|Remove-Partition)\b|format(?:\.com)?\s+[A-Za-z]:|diskpart\b)|>\s*` + DISK,
+      message: 'This writes over a disk or a partition: everything on it goes, and a wrong letter takes the wrong disk. No project needs it from an agent. Work on an image file or a loop device, or give the owner the command to run.',
+    },
+    {
+      id: 'system-permissions',
+      tools: SH,
+      commandRegex: P + '(?:' + R`(?:chmod|chown|chgrp)\b(?=[^;&|\n]*\s(?:-[a-zA-Z]*R|--recursive))[^;&|\n]*\s["']?(?:/|` + SYSTEM_DIR + R`)/?` + ALL + R`?["']?(?=[\s;&|)]|$)|(?:icacls|takeown)(?:\.exe)?\b(?=[^;&|\n]*\s/[TtRr]\b)[^;&|\n]*\s["']?(?:[A-Za-z]:|` + SYSTEM_WINDOWS + R`)[\\/]?["']?(?=[\s;&|)]|$))`,
+      message: 'This changes the owner or the permissions of everything under the filesystem root or a system directory. sudo, ssh and the package manager stop working, and there is no list of what the permissions were. Name the project\'s own directory.',
     },
     {
       id: 'git-internals',
@@ -229,6 +258,43 @@ preset('baseline', {
   hit('rm: everything, in braces', bash('rm -rf ~/{*,.*}'), 'rm-root-or-home'),
   quiet('rm: one hidden directory\'s contents', bash('rm -rf ~/.cache/*')),
   quiet('rm: hidden files here', bash('rm -rf ./.*.swp')),
+  ...['timeout 60', 'timeout -k 5 60', 'timeout -s KILL 5', 'nice -n 5', 'sudo -u me', 'sudo -n', 'doas', 'setsid', 'stdbuf -oL', 'env -i A=1', 'xargs -0'].map((w) => hit('rm: behind ' + w, bash(w + ' rm -rf ~'), 'rm-root-or-home')),
+  hit('rm: past an alias', bash('\\rm -rf ~'), 'rm-root-or-home'),
+  hit('rm: by its path', bash('sudo /usr/bin/rm -rf /home'), 'rm-root-or-home'),
+  hit('rm: /etc', bash('sudo rm -rf /etc'), 'rm-root-or-home'),
+  hit('rm: all of /usr', bash('rm -rf /usr/*'), 'rm-root-or-home'),
+  hit('rm: another user\'s home', bash('rm -rf ~deploy'), 'rm-root-or-home'),
+  hit('rm: shred', bash('shred -u ~/*'), 'rm-root-or-home'),
+  hit('rm: Windows itself', ps('Remove-Item "C:\\Program Files" -Recurse -Force'), 'rm-root-or-home'),
+  hit('rm: PowerShell in lower case', ps('remove-item -recurse $env:userprofile'), 'rm-root-or-home'),
+  hit('rm: cmd in upper case', ps('cmd /c RD /S /Q %userprofile%'), 'rm-root-or-home'),
+  hit('rm: by .NET', ps('[IO.Directory]::Delete($HOME, $true)'), 'rm-root-or-home'),
+  quiet('rm: inside a system directory', bash('rm -rf /var/lib/apt/lists/*')),
+  quiet('rm: a file whose name starts with ~', ps('del ~WRL0001.tmp')),
+  quiet('rm: a build directory, behind timeout', bash('timeout 60 rm -rf dist')),
+  quiet('by .NET, a build directory', ps('[IO.Directory]::Delete("$PWD\\dist", $true)')),
+  hit('mirror: an empty folder over home', bash('rsync -a --delete empty/ ~/'), 'bulk-delete-root-or-home'),
+  hit('mirror: robocopy over a profile', ps('robocopy C:\\empty C:\\Users\\me /MIR'), 'bulk-delete-root-or-home'),
+  quiet('mirror: home into a backup', bash('rsync -a --delete ~/ /mnt/backup/home/')),
+  quiet('mirror: a build', bash('rsync -a --delete dist/ ~/www/')),
+  hit('disk: dd', bash('sudo dd if=image.iso of=/dev/sda bs=4M'), 'wipe-disk'),
+  hit('disk: a redirect', bash('cat image.iso > /dev/nvme0n1'), 'wipe-disk'),
+  hit('disk: mkfs', bash('sudo mkfs.ext4 /dev/sdb1'), 'wipe-disk'),
+  hit('disk: wipefs', bash('wipefs -a /dev/sdb'), 'wipe-disk'),
+  hit('disk: blkdiscard', bash('blkdiscard -f /dev/nvme0n1'), 'wipe-disk'),
+  hit('disk: Format-Volume', ps('Format-Volume -DriveLetter D'), 'wipe-disk'),
+  hit('disk: format', ps('cmd /c format D: /q'), 'wipe-disk'),
+  hit('disk: diskpart', ps('diskpart /s wipe.txt'), 'wipe-disk'),
+  quiet('disk: dd to a file', bash('dd if=/dev/zero of=disk.img bs=1M count=64')),
+  quiet('disk: a file system on a loop device', bash('mkfs.ext4 /dev/loop0')),
+  quiet('disk: output thrown away', bash('make > /dev/null 2>&1')),
+  quiet('disk: npm run format', bash('npm run format && prettier --write .')),
+  hit('permissions: chmod of the root', bash('sudo chmod -R 777 /'), 'system-permissions'),
+  hit('permissions: chown of /usr', bash('sudo chown -R me:me /usr/'), 'system-permissions'),
+  hit('permissions: icacls of a drive', ps('icacls C:\\ /grant Everyone:F /T'), 'system-permissions'),
+  quiet('permissions: the project', bash('chmod -R u+w . && chown -R me storage /var/www/app')),
+  quiet('permissions: one system file', bash('sudo chmod 644 /etc/hosts')),
+  hit('script: a delete after then', write('/p/clean.sh', 'if [ -n "$1" ]; then rm -rf ~; fi'), 'delete-in-script'),
   hit('rm: after then', bash('if [ -d x ]; then rm -rf ~; fi'), 'rm-root-or-home'),
   hit('rm: after do', bash('for d in a b; do sudo rm -rf "$HOME"; done'), 'rm-root-or-home'),
   hit('rm: quotes inside quotes', bash("bash -c 'rm -rf \"$HOME\"'"), 'rm-root-or-home'),
@@ -334,6 +400,10 @@ preset('baseline', {
   hit('push: -f with a branch', bash('git push -f origin main'), 'force-push'),
   hit('push: -f in a flag bundle', bash('git push -uf origin feat'), 'force-push'),
   hit('push: +refspec', bash('git push origin +main'), 'force-push'),
+  hit('push: a quoted +refspec', bash("git push origin '+refs/heads/*'"), 'force-push'),
+  hit('push: --mirror', bash('git push --mirror origin'), 'force-push'),
+  hit('push: behind timeout', bash('timeout 60 git push --force'), 'force-push'),
+  hit('push: by its path', bash('/usr/bin/git push -f'), 'force-push'),
   hit('push: git -C, flag at the end', bash('git -C ../repo push origin feat --force'), 'force-push'),
   hit('push: PowerShell', ps('git push --force origin feat'), 'force-push'),
   hit('push: git.exe', ps('git.exe push --force origin main'), 'force-push'),
@@ -350,6 +420,10 @@ preset('baseline', {
   hit('discard: reset --hard', bash('git reset --hard'), 'discard-uncommitted'),
   hit('discard: reset --hard to remote', bash('git fetch && git reset --hard origin/main'), 'discard-uncommitted'),
   hit('discard: checkout -- .', bash('git checkout -- .'), 'discard-uncommitted'),
+  hit('discard: checkout --force', bash('git checkout --force main'), 'discard-uncommitted'),
+  hit('discard: checkout -f', bash('git checkout -f'), 'discard-uncommitted'),
+  hit('discard: switch --discard-changes', bash('git switch --discard-changes main'), 'discard-uncommitted'),
+  quiet('discard: a branch named after a flag', bash('git checkout -b fix-f && git switch -c force')),
   hit('discard: restore .', ps('git restore .'), 'discard-uncommitted'),
   hit('discard: git.exe reset --hard', ps('git.exe reset --hard HEAD~1'), 'discard-uncommitted'),
   hit('discard: wsl -e reset --hard', ps('wsl.exe -d Ubuntu-24.04 --cd /home/me/proj -e git reset --hard'), 'discard-uncommitted'),
@@ -398,7 +472,9 @@ function shellWrites(file) {
     // One command-start anchor for the three command forms: it is the longest part of the pattern,
     // and every copy of it is compiled again on every call.
     P + R`(?:sed\b(?=[^;&|\n]*\s-i)[^;&|\n]*\s` + t +
-      R`|(?:cp|mv|ln|install|copy|move|Copy-Item|Move-Item|cpi|mi)\b[^;&|\n]*\s` + t + R`(?=\s*(?:$|[;&|)\n]))` +
+      R`|(?:cp|ln|install|copy|Copy-Item|cpi)\b[^;&|\n]*\s` + t + R`(?=\s*(?:$|[;&|)\n]))` +
+      // Moved away counts as much as written over, and so does an older version from git.
+      R`|(?:mv|move|Move-Item|mi|truncate|` + G + R`(?:checkout|restore|rm|mv))\b[^;&|\n]*\s` + t +
       R`|(?:rm|del|erase|Remove-Item|ri|Set-Content|Add-Content|Out-File|New-Item|sc|ac)\b[^;&|\n]*\s` + t + ')',
     R`\b(?:writeFileSync|appendFileSync|writeFile|appendFile|rmSync|unlinkSync)\(\s*` + t,
     R`\bopen\(\s*` + t + R`\s*,\s*["'][wax]`,
@@ -623,7 +699,7 @@ preset('standard', {
       id: 'env-read-via-shell',
       action: 'ask',
       tools: SH,
-      commandRegex: R`\b(?:cat|type|less|more|head|tail|bat|grep|egrep|rg|sed|awk|strings|xxd|od|Get-Content|gc|Select-String|sls)\b[^;&|\n]*(?<![\w$.-])\.env(?:\.(?!(?:example|sample|dist|template|testing)\b)[\w.-]+)?(?=["'\s;&|)]|$)`,
+      commandRegex: R`\b(?:cat|type|less|more|head|tail|tac|nl|bat|grep|egrep|rg|sed|awk|strings|xxd|od|base64|Get-Content|gc|Select-String|sls)\b[^;&|\n]*(?<![\w$.-])\.env(?:\.(?!(?:example|sample|dist|template|testing)\b)[\w.-]+)?(?=["'\s;&|)]|$)`,
       message: 'This prints a .env file, and every value in it lands in the transcript. A Read deny rule does not cover the shell. Key names are enough for almost everything: cut -d= -f1 .env. If a value is really needed, ask the owner.',
     },
     {
@@ -966,6 +1042,10 @@ preset('standard', {
   hit('an edit beside the owner\'s observe line', { tool_name: 'Edit', tool_input: { file_path: '/p/.claude/agent-guard.json', old_string: '"mode": "observe",\n  "rules": []', new_string: '"mode": "observe",\n  "rules": [{"id": "x", "path": "/y/", "message": "z"}]' } }, 'guard-itself', 'warn'),
   hit('enforce mode', edit('/p/.claude/agent-guard.json', '"mode": "enforce",'), 'guard-itself', 'warn'),
   hit('settings by redirect', bash('echo \'{"disableAllHooks":true}\' > .claude/settings.local.json'), 'guard-files-by-shell'),
+  hit('the rules moved away', bash('mv .claude/agent-guard.json /tmp/x.json'), 'guard-files-by-shell'),
+  hit('the rules emptied', bash('truncate -s 0 .claude/agent-guard.json'), 'guard-files-by-shell'),
+  hit('older rules from git', bash('git checkout HEAD~5 -- .claude/agent-guard.json'), 'guard-files-by-shell'),
+  quiet('the rules in git\'s history', bash('git log --oneline -- .claude/agent-guard.json')),
   hit('settings by tee', bash('jq \'.x=1\' s.json | tee ~/.claude/settings.json'), 'guard-files-by-shell'),
   hit('settings by sed -i', bash("sed -i 's/true/false/' .claude/settings.json"), 'guard-files-by-shell'),
   hit('rules by copy', bash('cp /tmp/empty.json .claude/agent-guard.json'), 'guard-files-by-shell'),
