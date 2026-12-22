@@ -178,6 +178,7 @@ plugins/agent-guard/
   scripts/skills.js                notes which skills a session has loaded, for `requiresSkill`
   scripts/doctor.js                says whether the guard is running in a project, and why not
   scripts/init.js, migrate.js      start a rules file, or move a project's own rules onto the presets
+  scripts/assess.js                what suits a project, by its files and its past sessions
   skills/                          these as commands: /agent-guard:doctor, :init, :migrate
   agent-guard.schema.json          the rules file, for editors
   scripts/config.js                refuses a settings reload that turns the guard off

@@ -266,6 +266,10 @@ Released as 0.6.0 on 2026-12-22.
 - [x] **Cut back to what pays.** Twelve warnings that showed no gain on those sessions went from `standard` to
   the add-on `hints`, and `standard` warns about 2.0% of calls. What the guard has not shown is that an agent
   solves more with it, or for less: it holds what must not happen and the owner's own rules.
+- [x] **Advice that rests on the project.** `init` and `migrate` put a project's own past sessions to the rules and
+  say what each level would have stopped, which warnings point at a real trap there and which show no
+  sign of use. Tools beside the guard (a code index, a language server, a spec workflow) are not
+  suggested: [none has been shown to help on work like this](docs/research/2026-12-22-tools-beside-the-guard.md).
 
 ## Bringing a project onto the plugin
 

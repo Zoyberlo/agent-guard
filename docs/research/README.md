@@ -22,5 +22,6 @@ they came out.
 | [2026-12-22-skill-loading.md](2026-12-22-skill-loading.md) | What hooks receive when a skill is loaded, by the model, the owner or a subagent, and `requiresSkill` on a live session. |
 | [live-skill-probe.sh](live-skill-probe.sh) | Re-runs the `requiresSkill` sessions, for a few cents each: `bash docs/research/live-skill-probe.sh`. |
 | [2026-12-21-bench-pilot.md](2026-12-21-bench-pilot.md) | The bench's first rounds on ten real tasks, aggregate only: what the `standard` guard costs, a project's context files, and the same files cut short. |
+| [2026-12-22-tools-beside-the-guard.md](2026-12-22-tools-beside-the-guard.md) | Serena, OpenSpec, Graphify and Claude Code's own language plugins: what each measured, and why `init` suggests none. |
 
 A new round of research goes in as `YYYY-MM-DD-…` files beside these, with its own verification.

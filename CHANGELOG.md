@@ -4,6 +4,16 @@ What changed in each version of the agent-guard plugin, newest first. Rule ids, 
 preset names are a contract: a change to one is listed here, with what a project has to do about
 it. "Nothing to do" is said when that is the case.
 
+## Unreleased
+
+### Added
+
+- **`/agent-guard:init` and `/agent-guard:migrate` say which rules suit the project, and why.** They put the
+  project's own past sessions on this machine to the rules: what each level would have stopped, which
+  warnings point at a real trap there, and which show no sign of use. See
+  [what suits a project](plugins/agent-guard/README.md#what-suits-a-project). Nothing to do.
+- `init.js --off rule,rule` writes those rules as `off` in `actions`.
+
 ## 0.7.0 (2026-12-22)
 
 ### Changed

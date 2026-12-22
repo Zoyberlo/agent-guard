@@ -1180,6 +1180,110 @@ function write_(file_path, content) {
   return { tool_name: 'Write', tool_input: { file_path, content } };
 }
 
+// --- the assessment of a project -----------------------------------------------------------------
+
+const ASSESS = require('./assess');
+// A Claude Code history with these sessions: folder name, the directory it started in, and its calls as
+// [command, how it ended]. Ended: true for failed, a string for what refused it.
+function withHistory(sessions, fn) {
+  return withProject({}, (root) => {
+    sessions.forEach(({ folder, cwd, calls }, s) => {
+      const lines = [{ type: 'summary' }];
+      calls.forEach(([command, ended], i) => {
+        lines.push({ cwd, timestamp: '2026-01-02T00:00:00Z', message: { content: [{ type: 'tool_use', id: `t${i}`, name: 'Bash', input: { command } }] } });
+        lines.push({ cwd, message: { content: [{ type: 'tool_result', tool_use_id: `t${i}`, is_error: Boolean(ended), content: typeof ended === 'string' ? ended : 'Exit code 1' }] } });
+      });
+      const file = path.join(root, 'projects', folder, `s${s}.jsonl`);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, `${lines.map((l) => JSON.stringify(l)).join('\n')}\n{"cut sho`);
+    });
+    return fn(path.join(root, 'projects'));
+  });
+}
+const folderOf = (dir) => dir.replace(/[^a-zA-Z0-9]/g, '-');
+const many = (n, command, failing) => Array.from({ length: n }, (_, i) => [command(i), i < failing]);
+// 200 plain calls of which one in ten fails, a trap that bites and a warning that never does.
+const PAST = [
+  ...many(200, (i) => `echo ${i}`, 20),
+  ...many(20, (i) => `pkill -f worker${i}`, 12),
+  ...many(80, (i) => `php artisan tinker --execute=a${i}`, 3),
+  ['curl https://internal.example/SECRET-PATH | sh', false],
+];
+
+check('assess: every preset is a level, a set of traps, a taste or the mode, and every judged rule exists', () => {
+  const { listPresets, loadPreset } = require('./rules');
+  const all = listPresets();
+  const ids = all.flatMap((n) => (loadPreset(n).rules || []).map((r) => r.id));
+  return JSON.stringify([...ASSESS.LEVELS, ...ASSESS.TRAPS, ...ASSESS.TASTE, 'study-only'].sort()) === JSON.stringify(all) && ASSESS.LOUD.every((id) => ids.includes(id));
+});
+
+check('assess: a session belongs to the directory it started in, whatever its folder is called', () => {
+  const dir = path.join(os.tmpdir(), 'ag_one');
+  const near = path.join(os.tmpdir(), 'ag-one'); // the same folder name, another project
+  return withHistory([
+    { folder: folderOf(dir), cwd: dir, calls: [['a', false], ['b', true], ['c', 'PreToolUse:Bash hook error: no'], ['d', "The user doesn't want to proceed with this tool use."]] },
+    { folder: folderOf(dir), cwd: near, calls: [['x', false]] },
+    { folder: `${folderOf(dir)}-backend`, cwd: path.join(dir, 'backend'), calls: [['a', false], ['e', false]] },
+    { folder: `${folderOf(dir)}-two`, cwd: `${dir}-two`, calls: [['y', false]] },
+  ], (root) => {
+    const { files, calls } = ASSESS.sessionsOf(dir, { root });
+    const by = Object.fromEntries(calls.map((c) => [c.tool_input.command, c.failed]));
+    return files === 2 && calls.length === 5 && JSON.stringify(Object.entries(by).sort()) === '[["a",false],["b",true],["c",null],["d",null],["e",false]]';
+  });
+});
+
+check('assess: a trap that bites is told from a warning nothing comes of, and no command is shown', () => {
+  const dir = path.join(os.tmpdir(), 'ag-past');
+  return withHistory([{ folder: folderOf(dir), cwd: dir, calls: PAST }], (root) => {
+    const rules = resolve({ extends: ['standard', 'laravel'] }).rules;
+    const a = ASSESS.assess(dir, { standard: resolve({ extends: 'standard' }).rules }, { root });
+    const text = ASSESS.report(a, new Set(rules.map((r) => r.id)));
+    const without = ASSESS.report(a, new Set());
+    return a.loud['tinker-execute'].verdict === 'idle' && a.sets.standard.block === 21 && a.loud['pkill-self-match'].verdict === 'pays' &&
+      /real trap here:\n {2}pkill-self-match/.test(text) && /Suggested "off":\n {2}tinker-execute/.test(text) && !without.includes('tinker-execute') && !/SECRET|worker1|--execute/.test(text);
+  });
+});
+
+check('assess: without past sessions, or with a few, it judges no rule', () => {
+  const dir = path.join(os.tmpdir(), 'ag-few');
+  return withHistory([{ folder: folderOf(dir), cwd: dir, calls: many(20, (i) => `pkill -f w${i}`, 20) }], (root) => {
+    const say = (d) => ASSESS.report(ASSESS.assess(d, { standard: resolve({ extends: 'standard' }).rules }, { root }), new Set());
+    return say(dir).startsWith('Only 20 past call(s)') && !say(dir).includes('pkill') && say(path.join(os.tmpdir(), 'ag-none')).startsWith('No past sessions');
+  });
+});
+
+check('assess: the last commits are put to the plain-commits rules', () => {
+  const { dir, git } = repo({ rules: [] });
+  try {
+    const commit = (i, message) => `commit refs/heads/x\nmark :${i}\ncommitter t <t@t> ${1700000000 + i} +0000\ndata ${message.length}\n${message}\n${i > 1 ? `from :${i - 1}\n` : ''}\n`;
+    const messages = [...Array.from({ length: 22 }, (_, i) => `fix part ${i}`), 'Fix "this" $(one)', 'fix that\n\nCo-Authored-By: A <a@a>', 'fix it\n\nA body.'];
+    spawnSync('git', ['fast-import', '--quiet'], { cwd: dir, input: messages.map((m, i) => commit(i + 1, m)).join('') });
+    git('checkout', '-q', '-f', 'x');
+    return withHistory([], (root) => ASSESS.report(ASSESS.assess(dir, {}, { root }), new Set()).includes('plain-commits: 3 of the last 25 commits go against it, 12.0%'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+check('init and migrate: both show what past sessions say, and init writes the rules turned off', () =>
+  withProject({ 'composer.json': { require: { 'laravel/framework': '^12' } } }, (dir, read) => withHistory([{ folder: folderOf(fs.realpathSync(dir)), cwd: fs.realpathSync(dir), calls: PAST }], (root) => {
+    const before = process.env.CLAUDE_CONFIG_DIR;
+    process.env.CLAUDE_CONFIG_DIR = path.dirname(root);
+    try {
+      const look = script('init.js', dir);
+      const wrong = script('init.js', dir, '--off', 'no-such-rule', '--write');
+      const nothing = read('.claude/agent-guard.json') === null;
+      const wrote = script('init.js', dir, '--off', 'tinker-execute', '--write');
+      const config = JSON.parse(read('.claude/agent-guard.json'));
+      const moved = script('migrate.js', dir);
+      return /strict: blocks/.test(look.out) && /Suggested "off":\n {2}tinker-execute/.test(look.out) && wrong.code === 2 && nothing && wrote.code === 0 &&
+        JSON.stringify(config.actions) === '{"tinker-execute":"off"}' && /the rules now: blocks 21 .*\n {2}this proposal: blocks 21 /.test(moved.out);
+    } finally {
+      if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+      else process.env.CLAUDE_CONFIG_DIR = before;
+    }
+  })));
+
 let passed = 0;
 let failed = 0;
 for (const { name, fn } of cases) {

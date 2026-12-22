@@ -15,30 +15,14 @@
 // --skip leaves out sessions whose folder has TEXT in its name, such as this project's own.
 
 const fs = require('fs');
-const os = require('os');
-const path = require('path');
+const { callsIn, historyRoot, sessionFiles } = require('../plugins/agent-guard/scripts/assess');
 const { actionOf, matchRules, resolve } = require('../plugins/agent-guard/scripts/rules');
 
 const argv = process.argv.slice(2);
 const after = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
-const history = after('--history') || path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');
+const history = after('--history') || historyRoot();
 const { rules } = resolve(after('--rules') ? JSON.parse(fs.readFileSync(after('--rules'), 'utf8')) : { extends: after('--preset') || 'standard' });
-const TOOLS = ['Bash', 'PowerShell', 'Monitor', 'Edit', 'Write', 'NotebookEdit'];
-
-const files = [];
-(function walk(dir) {
-  let list = [];
-  try {
-    list = fs.readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const entry of list) {
-    const p = path.join(dir, entry.name);
-    if (entry.isDirectory()) walk(p);
-    else if (entry.name.endsWith('.jsonl') && !(after('--skip') && dir.includes(after('--skip')))) files.push(p);
-  }
-})(history);
+const files = sessionFiles(history, (dir) => Boolean(after('--skip')) && dir.includes(after('--skip'))).map((f) => f.file);
 
 const seen = new Set();
 const fired = {}; // rule id -> { action, calls }
@@ -50,26 +34,13 @@ for (const file of files) {
   } catch {
     continue;
   }
-  for (const line of text.split('\n')) {
-    if (!line.includes('"tool_use"')) continue;
-    let entry;
-    try {
-      entry = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    const content = entry.message && Array.isArray(entry.message.content) ? entry.message.content : [];
-    for (const { type, name, input } of content) {
-      if (type !== 'tool_use' || !TOOLS.includes(name) || !input) continue;
-      const key = name + JSON.stringify(input);
-      if (seen.has(key)) continue; // one call, once, however often a resumed session repeats it
-      seen.add(key);
-      total.calls++;
-      const { hits } = matchRules(rules, { tool_name: name, tool_input: input }, entry.cwd || '/');
-      const worst = ['block', 'ask', 'warn'].find((action) => hits.some((r) => actionOf(r) === action));
-      if (worst) total[worst]++;
-      for (const rule of hits) (fired[rule.id] = fired[rule.id] || { action: actionOf(rule), calls: [] }).calls.push(input.command || `${name} ${input.file_path || input.notebook_path}`);
-    }
+  for (const call of callsIn(text, seen)) {
+    total.calls++;
+    const { hits } = matchRules(rules, call, call.cwd);
+    const worst = ['block', 'ask', 'warn'].find((action) => hits.some((r) => actionOf(r) === action));
+    if (worst) total[worst]++;
+    const { command, file_path, notebook_path } = call.tool_input;
+    for (const rule of hits) (fired[rule.id] = fired[rule.id] || { action: actionOf(rule), calls: [] }).calls.push(command || `${call.tool_name} ${file_path || notebook_path}`);
   }
 }
 

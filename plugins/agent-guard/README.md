@@ -33,7 +33,8 @@ whether or not anything was read:
 Install once, then every repo declares its own rules. A project without that file is unaffected.
 Three commands help with it, none of which the model can start by itself:
 
-- **`/agent-guard:init`** starts the file: it asks for a level and add-ons and writes them.
+- **`/agent-guard:init`** starts the file: it says which level, add-ons and rules suit the project and
+  why, asks, and writes them. See [what it goes by](#what-suits-a-project).
 - **`/agent-guard:migrate`** moves a project with rules of its own onto the presets. A rule goes only
   when the presets are shown to hold it: they stop every call the project's cases say it stops, and
   a call made up for every alternative in its pattern, at least as hard, wherever it held. The rest
@@ -153,6 +154,24 @@ characters a rule looks for.
 The resolver never fails the call. An unknown preset, a cycle between presets, or an `actions`
 entry aimed at a rule that is not there is reported and skipped, and every other rule still holds.
 The model is told, so it can tell the owner; `check.js` reports the same things as `PROBLEM`.
+
+### What suits a project
+
+`init` and `migrate` say which rules suit a project, and why. They go by its files (Laravel, skills of its
+own) and by Claude Code's past sessions in it on this machine, read once, when the command runs:
+
+- **What each level would have done** to the calls really made there, and which rules would have
+  stopped most. `migrate` sets the rules as they are beside its proposal.
+- **Which warnings point at a real trap there, and which do not.** How often a rule fires says little. So a
+  rule whose trap ends in an error is held against how the calls it matched ended, next to calls of
+  the same length that nothing matched. One that matched 336 calls, of which 1 failed where 9 would
+  have been usual, is noise in that project, and is suggested `off`. Rules against a result that only
+  looks right leave no such trace, and are not judged.
+- **What the habit is**, for the add-ons that are a matter of taste: how many edits hold Cyrillic or an em
+  dash, how many of the last commits have a body. The owner says whether that is to change.
+
+It gives counts and rule names, and never a command. It sends nothing anywhere; the counts do reach the
+session that runs the command. With fewer than 200 past calls it judges no rule.
 
 ## The Stop hook
 
@@ -429,7 +448,7 @@ cannot disarm everything in silence.
 node scripts/selftest.js
 ```
 
-126 cases covering both path conventions, tool scoping (`Monitor` and `NotebookEdit` included), a skill's shell commands, settings reloads and the owner told of a refused one, rules that wait for a skill, what the doctor makes of a broken setup, environments, the schema, `init` and `migrate`, observe mode, the three actions and which one wins, the
+132 cases covering both path conventions, tool scoping (`Monitor` and `NotebookEdit` included), a skill's shell commands, settings reloads and the owner told of a refused one, rules that wait for a skill, what the doctor makes of a broken setup, environments, the schema, `init`, `migrate` and what they make of past sessions, observe mode, the three actions and which one wins, the
 log, the escape hatch, every fail-open path, how presets resolve (order, replacement, `actions`,
 diamonds and cycles), the Stop hook's text re-check and gate, and `check.js` catching a slow
 pattern. Run it after touching the engine.

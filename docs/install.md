@@ -55,7 +55,8 @@ The plugin takes effect in a new session, or after `/reload-plugins` in an open 
 ## 3. Turn it on in a project
 
 An installed plugin does nothing in a project that has no rules file. Type `/agent-guard:init` in a
-session there: it asks which level and add-ons you want and writes the file. A project that already
+session there: it looks at the project and at your past sessions in it, says which rules suit it and
+why, asks, and writes the file. A project that already
 has rules and a guard of its own takes `/agent-guard:migrate` instead.
 
 Or create `.claude/agent-guard.json` by hand:

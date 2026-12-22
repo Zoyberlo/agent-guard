@@ -11,7 +11,9 @@ The owner wants this project's rules on the presets. What that would look like; 
 
 1. Explain it to the owner: which rules go and what holds them, which stay and why, what becomes
    stricter. If it says WEAKER, the proposal is wrong: say so, and do not write it.
-   `--level strict` or `--add <name>` shows another proposal.
+   `--level strict` or `--add <name>` shows another proposal. Say what past sessions show too: how often
+   the proposal would have stopped work that the rules now let through, and by which rules; which
+   warnings point at a real trap here; which show no sign of use, and can be "off" in `actions`.
 2. Ask them about each call a preset would now stop: accept it, or turn that rule off in `actions`.
    A rule that stays because a preset lets one call through may be worth less than it costs to keep;
    show them the call and let them say.

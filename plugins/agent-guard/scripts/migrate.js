@@ -19,9 +19,9 @@
 const fs = require('fs');
 const path = require('path');
 const { ENVIRONMENTS, PRESETS_DIR, actionOf, envsOf, findConfig, listPresets, loadPreset, matchRules, resolve, toolsOf, unmark } = require('./rules');
+const { LEVELS, assess, report, suggest } = require('./assess');
 const { samplesOf } = require('./samples');
 
-const LEVELS = ['baseline', 'standard', 'strict'];
 const SEVERITY = { none: 0, warn: 1, ask: 2, block: 3 };
 const SCHEMA_URL = 'https://raw.githubusercontent.com/Zoyberlo/agent-guard/main/plugins/agent-guard/agent-guard.schema.json';
 
@@ -76,7 +76,13 @@ function propose({ config, cases, written = cases, projectDir, level, add = [] }
   // The level the project is on is kept unless another is asked for.
   const oldLevel = LEVELS.filter((n) => old.presets.includes(n)).pop();
   const start = level || oldLevel || 'standard';
-  const rulesOf = (names) => resolve({ extends: names }).rules;
+  // Asked for thousands of times, and each time it would read the preset files again.
+  const resolved = new Map();
+  const rulesOf = (names) => {
+    const key = names.join();
+    if (!resolved.has(key)) resolved.set(key, resolve({ extends: names }).rules);
+    return resolved.get(key);
+  };
 
   // Every call that speaks for a rule, in every environment where it must hold.
   const proof = new Map();
@@ -248,7 +254,14 @@ function main(argv) {
 
   process.exitCode = p.weaker.length || p.problems.length ? 1 : 0;
   const out = after('--out');
-  if (!out) return console.log(`\n${JSON.stringify(p.config, null, 2)}`);
+  if (!out) {
+    const more = Object.entries(suggest(projectDir)).filter(([n]) => !p.names.includes(n));
+    for (const [name, why] of more) console.log(`\nSuggested: --add ${name}, since ${why}.`);
+    const proposal = resolve(p.config).rules;
+    const on = [...proposal, ...resolve({ extends: more.map(([n]) => n) }).rules].map((r) => r.id);
+    console.log(`\n${report(assess(projectDir, { 'the rules now': resolve(found.config).rules, 'this proposal': proposal }), new Set(on))}`);
+    return console.log(`\n${JSON.stringify(p.config, null, 2)}`);
+  }
   if (p.weaker.length && !argv.includes('--force')) return console.log('\nNot written, since it is weaker than what the project has. --force writes it all the same.');
   try {
     fs.mkdirSync(out, { recursive: true });
