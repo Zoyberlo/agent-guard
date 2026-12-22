@@ -4,7 +4,7 @@ What changed in each version of the agent-guard plugin, newest first. Rule ids, 
 preset names are a contract: a change to one is listed here, with what a project has to do about
 it. "Nothing to do" is said when that is the case.
 
-## Unreleased
+## 0.6.2 (2026-12-22)
 
 Found by testing 0.6.1 harder: about 130 ways round the rules, 1,600 made-up projects through
 `migrate`, 236 runs of the hooks on broken input, and every rule timed on real and hostile lines.

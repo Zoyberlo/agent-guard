@@ -1,7 +1,7 @@
 {
   "name": "agent-guard",
   "displayName": "Agent Guard",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Enforces a project's hard rules mechanically. A PreToolUse hook blocks edits that violate rules declared in the project's own .claude/agent-guard.json, so a rule holds whether or not the model read the docs.",
   "author": {
     "name": "Mykola"
