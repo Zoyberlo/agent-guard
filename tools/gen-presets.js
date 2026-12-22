@@ -1,4 +1,5 @@
-// Generates plugins/agent-guard/presets/*.json and *.cases.json from readable regex sources.
+// Generates plugins/agent-guard/presets/*.json and *.cases.json from readable regex sources, and
+// plugins/agent-guard/agent-guard.schema.json beside them.
 // The JSON is what ships; this file is where a rule is changed. CI regenerates and fails on a diff.
 // Usage: node tools/gen-presets.js [presets-dir]
 'use strict';
@@ -52,6 +53,8 @@ function preset(name, body, list) {
 // [label, payload, expect, verdict]
 const hit = (label, payload, expect, verdict = 'block') => ({ label, expect, verdict, payload });
 const quiet = (label, payload) => ({ label, expect: null, payload });
+// Silent in another environment than the one its rule is for.
+const quietOn = (env, label, payload) => ({ label, expect: null, env, payload });
 
 // ------------------------------------------------------------------------------------------------
 // baseline: the floor. Only actions that cannot be undone from inside the session, with a safe
@@ -402,6 +405,7 @@ preset('standard', {
     },
     {
       id: 'git-on-wsl-share',
+      env: 'windows',
       tools: SH,
       commandRegex: R`\bgit(?:\.exe)?\b[^;&|\n]*\s["']?[\\/]{2}wsl(?:\.localhost|\$)[\\/]|\b(?:cd|pushd|Set-Location|sl)\s+["']?[\\/]{2}wsl(?:\.localhost|\$)[\\/][^;&|\n]*(?:&&|;)\s*git\b`,
       message: 'Git from Windows on a \\\\wsl.localhost share leaves a stale .git/index.lock behind, reports every file as changed because of line endings, and trips "dubious ownership". Run git inside WSL: wsl.exe -d <distro> --cd <linux path> -e git ...',
@@ -472,7 +476,7 @@ preset('standard', {
       pathRegex: R`/\.claude/(?:settings(?:\.local)?|agent-guard)\.json$`,
       // Observe mode counts only when the text being written adds it: an edit beside a mode line the
       // owner set carries it in old_string too, and passes.
-      contentRegex: R`AGENT_GUARD_OFF|disableAllHooks\\?"\s*:\s*true|agent-guard@[\w.-]+\\?"\s*:\s*false|^(?![\s\S]*?"old_string":"(?:[^"\\]|\\.)*?mode\\?"\s*:\s*\\?"observe)[\s\S]*?"(?:new_string|content)":"(?:[^"\\]|\\.)*?mode\\?"\s*:\s*\\?"observe`,
+      contentRegex: R`AGENT_GUARD_(?:OFF|ENV|RULES)|disableAllHooks\\?"\s*:\s*true|agent-guard@[\w.-]+\\?"\s*:\s*false|^(?![\s\S]*?"old_string":"(?:[^"\\]|\\.)*?mode\\?"\s*:\s*\\?"observe)[\s\S]*?"(?:new_string|content)":"(?:[^"\\]|\\.)*?mode\\?"\s*:\s*\\?"observe`,
       message: 'This turns the guard off or down: AGENT_GUARD_OFF, disableAllHooks (every hook, from the next call on), agent-guard set to false under enabledPlugins, or observe mode in agent-guard.json, where nothing blocks. That is the owner\'s switch, not the agent\'s. If a rule is in the way, say which and why, and let the owner decide. If the owner already set observe mode, change the file with Edit and leave that line as it is.',
     },
     {
@@ -599,6 +603,7 @@ preset('standard', {
     },
     {
       id: 'heredoc-escapes',
+      env: 'windows',
       action: 'warn',
       tools: ['Bash'],
       commandRegex: R`<<-?\s*["']?\w+["']?[\s\S]*\\\\n`,
@@ -620,6 +625,7 @@ preset('standard', {
     },
     {
       id: 'wsl-inline-script',
+      env: 'windows',
       action: 'warn',
       tools: SH,
       commandRegex: R`\bwsl(?:\.exe)?\b(?:(?!\b(?:ba)?sh\s)[^\n])*\b(?:ba)?sh\s+(?:-\w+\s+)*-\w*c\w*\s+(?:"[^"]*?(?:\$|>|<|\||` + '`' + R`|\bfor\b|\bdo\b)|'[^']*?(?:\$|>|<|\||` + '`' + R`|\bfor\b|\bdo\b))`,
@@ -627,6 +633,7 @@ preset('standard', {
     },
     {
       id: 'msys-path-conversion',
+      env: 'windows',
       action: 'warn',
       tools: ['Bash'],
       commandRegex: R`^(?![\s\S]*MSYS_NO_PATHCONV=1)[\s\S]*?(?:\b(?:wsl(?:\.exe)?|adb)\b[^;&|\n]*\s["']?/(?:mnt|home|tmp|usr|etc|opt|var|root|srv|sdcard|data|system)(?:/|\b)|\.exe["']?\s+(?:[^;&|\n]*\s)?/[A-Za-z]{1,2}(?=\s|$))`,
@@ -641,6 +648,7 @@ preset('standard', {
     },
     {
       id: 'powershell-encoding',
+      env: 'windows',
       action: 'warn',
       tools: ['PowerShell'],
       commandRegex: R`(?:\bOut-File\b|\bSet-Content\b|\bAdd-Content\b|(?<![\d&])>>?)\s*(?:-\w+\s+)*["']?[^\s;|"']*\.(?:json|properties|ya?ml|xml|ini|toml|csv|txt|md|gradle|cfg|conf|ps1)\b`,
@@ -1087,6 +1095,10 @@ preset('standard', {
   hit('inline comment on a later line', write('/p/.gitignore', '# deps\nnode_modules/\n.env # local\n'), 'gitignore-inline-comment', 'warn'),
   quiet('comments on their own lines', write('/p/.gitignore', '# deps\nnode_modules/\n# local\n.env\n')),
 
+  quietOn('linux', 'adb with a device path, on Linux', bash('adb shell ls /sdcard/Download')),
+  quietOn('wsl', 'an installer switch, inside WSL', bash('./setup.exe /S')),
+  quietOn('linux', 'a redirect in PowerShell 7 on Linux', ps("'sdk.dir=/sdk' > local.properties")),
+  quietOn('wsl', 'heredoc with \\\\n, inside WSL', bash("python - <<'PY'\nopen('x','w').write('a\\\\nb')\nPY")),
   hit('2>nul in bash', bash('rm build.log 2>nul'), 'nul-redirect', 'warn'),
   quiet('2>/dev/null', bash('rm build.log 2>/dev/null')),
   quiet('a nullable word', bash('echo nullable > notes.txt')),
@@ -1523,6 +1535,64 @@ function rulesJson(body) {
 function casesJson(list) {
   return '[\n' + list.map((c) => '  ' + JSON.stringify(c)).join(',\n') + '\n]\n';
 }
+
+// The schema of a rules file, for editors: it knows the presets and every rule's id by name, so it is
+// written from the same source. check.js reads the fields a file may have from it too.
+function schema() {
+  const first = (text) => /^.*?[.:](?=\s|$)/.exec(text)[0].replace(/:$/, '.');
+  const action = { enum: ['block', 'ask', 'warn'] };
+  const text = (description) => ({ type: 'string', minLength: 1, description });
+  const regex = (what) => ({ type: 'string', format: 'regex', minLength: 1, description: `A JavaScript regular expression, without flags, matched against ${what}. A backslash is doubled in JSON.` });
+  const names = (values, description) => ({ anyOf: [{ enum: values }, { type: 'array', items: { enum: values }, minItems: 1, uniqueItems: true }], description });
+  const conditions = ['path', 'pathRegex', 'command', 'commandRegex', 'content', 'contentRegex'];
+  const inherited = {};
+  for (const [name, body] of Object.entries(presets)) {
+    for (const r of body.rules || []) inherited[r.id] = { enum: [...action.enum, 'off'], description: `${name}: ${r.action || 'block'} by default. ${first(r.message)}` };
+  }
+  // A field that starts with an underscore is a note to people, anywhere.
+  const object = (properties, more) => ({ type: 'object', properties, patternProperties: { '^_': {} }, additionalProperties: false, ...more });
+  return {
+    $schema: 'http://json-schema.org/draft-07/schema#',
+    $id: 'https://raw.githubusercontent.com/Zoyberlo/agent-guard/main/plugins/agent-guard/agent-guard.schema.json',
+    title: 'agent-guard rules',
+    description: 'The rules a project has agent-guard enforce: .claude/agent-guard.json.',
+    ...object({
+      $schema: { type: 'string', description: 'This schema, so an editor can check the file.' },
+      description: { type: 'string', description: 'For people. The guard does not read it.' },
+      mode: { enum: ['enforce', 'observe'], description: 'observe: rules warn and log what they would have done, and refuse nothing. Read from the project\'s own file only.' },
+      extends: names(Object.keys(presets), 'One level (baseline, standard, strict), and any add-ons beside it.'),
+      actions: { type: 'object', properties: inherited, additionalProperties: { enum: [...action.enum, 'off'] }, description: 'What a rule inherited from a preset does here instead: block, ask, warn, or off.' },
+      stopGate: {
+        anyOf: [
+          text('A command run on the uncommitted changes before a turn may end.'),
+          object({ command: text('The command.'), tries: { type: 'integer', minimum: 1, description: 'How often a failure is sent back to the agent; 3 by default.' } }, { required: ['command'] }),
+        ],
+        description: 'A command that must pass before a turn ends, such as the tests.',
+      },
+      rules: {
+        type: 'array',
+        description: 'The project\'s own rules. One with the id of an inherited rule replaces it.',
+        items: object({
+          id: text('The rule\'s name in the log, in messages and in actions.'),
+          message: text('What the agent reads when the rule fires: what to do instead, not only what is forbidden.'),
+          action: { ...action, description: 'block (the default) refuses the call, ask leaves it to the owner, warn lets it through with the message.' },
+          env: names(['windows', 'wsl', 'linux'], 'Only where Claude Code runs on this system. Everywhere when left out; macOS counts as linux.'),
+          tools: { anyOf: [text('A tool.'), { type: 'array', items: text('A tool.'), minItems: 1, uniqueItems: true }], description: 'The tools the rule watches; Edit and Write by default. Name Bash and PowerShell for a command.' },
+          path: text('Part of the file\'s path, with forward slashes.'),
+          pathRegex: regex('the file\'s absolute path, with forward slashes'),
+          command: text('Part of the shell command.'),
+          commandRegex: regex('the shell command'),
+          content: text('Part of the tool\'s input, which holds the text being written.'),
+          contentRegex: regex('the tool\'s input as JSON, where a line break is \\\\n'),
+          requiresSkill: text('Fires only until this skill is loaded: its folder\'s name, or plugin:skill.'),
+          onStop: { type: 'boolean', description: 'false keeps a rule about content out of the check at the end of a turn.' },
+        }, { required: ['id', 'message'], anyOf: conditions.map((c) => ({ required: [c] })) }),
+      },
+    }),
+  };
+}
+
+fs.writeFileSync(path.join(out, '..', 'agent-guard.schema.json'), JSON.stringify(schema(), null, 2) + '\n');
 for (const [name, body] of Object.entries(presets)) {
   fs.writeFileSync(path.join(out, `${name}.json`), rulesJson(body));
   fs.writeFileSync(path.join(out, `${name}.cases.json`), casesJson(cases[name]));

@@ -14,11 +14,14 @@
 //   node scripts/check.js --project /path/to    # another project
 //   node scripts/check.js --cases cases.json    # also assert what each case should trip
 //   node scripts/check.js --rules some.json     # check a rules file that is not installed
+//   node scripts/check.js --env wsl             # only what holds in one environment
+//
+// A rule for one environment is asked as if in it, wherever this runs, so one run covers them all.
 
 const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { PRESETS_DIR, actionOf, findConfig, resolve, toolsOf } = require('./rules');
+const { ENVIRONMENTS, PRESETS_DIR, actionOf, environment, envsOf, findConfig, resolve, toolsOf, unmark } = require('./rules');
 const skills = require('./skills');
 
 const GUARD = path.join(__dirname, 'guard.js');
@@ -35,6 +38,18 @@ const casesFile = arg('--cases', null);
 // set someone sent you, or testing the examples and presets this plugin ships,
 // none of which live at .claude/agent-guard.json in the current project.
 const rulesFile = arg('--rules', null) && path.resolve(arg('--rules', null));
+const onlyEnv = arg('--env', null);
+if (onlyEnv && !ENVIRONMENTS.includes(onlyEnv)) {
+  console.error(`--env is ${onlyEnv}; use ${ENVIRONMENTS.join(', ')}`);
+  process.exit(2);
+}
+
+// The environment to ask in, out of those that would do: the one named on the command line, else
+// this one, else the first. null when --env leaves it out.
+function askIn(envs) {
+  if (onlyEnv) return envs.includes(onlyEnv) ? onlyEnv : null;
+  return envs.includes(environment()) ? environment() : envs[0];
+}
 
 const found = findConfig(projectDir, rulesFile);
 if (!found) {
@@ -59,6 +74,20 @@ console.log(
     '\n'
 );
 
+// A mistyped field is not an error to the engine, which does not know it: a rule with "contnet" just
+// loses that condition and fires on more than it should. The fields come from the schema; one that
+// starts with an underscore is a note.
+const SCHEMA = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'agent-guard.schema.json'), 'utf8'));
+function unknownFields(object, known, where) {
+  for (const key of Object.keys(object || {})) {
+    if (!(key in known) && !key.startsWith('_')) problems.push(`${where}: there is no field "${key}"; start a note's name with _`);
+  }
+}
+unknownFields(found.config, SCHEMA.properties, own);
+for (const rule of Array.isArray(found.config.rules) ? found.config.rules : []) {
+  unknownFields(rule, SCHEMA.properties.rules.items.properties, `rule "${(rule && rule.id) || 'unnamed'}"`);
+}
+
 for (const problem of problems) console.log(`  PROBLEM    ${problem}`);
 if (problems.length) console.log('');
 
@@ -66,7 +95,7 @@ if (problems.length) console.log('');
 // implementation of the matching that could drift from it.
 // `loaded` names the skills the asking session has loaded, for a rule with `requiresSkill`.
 const SESSION = `check-${process.pid}`;
-function fire(payload, loaded) {
+function fire(payload, loaded, env) {
   if (loaded) skills.note(SESSION, null, [].concat(loaded));
   const result = spawnSync(process.execPath, [GUARD], {
     input: JSON.stringify(loaded ? { ...payload, session_id: SESSION } : payload),
@@ -77,6 +106,7 @@ function fire(payload, loaded) {
       AGENT_GUARD_OFF: '',
       // The cases say what the rules do; a project in observe mode is checked as if it enforced.
       AGENT_GUARD_ENFORCE: '1',
+      AGENT_GUARD_ENV: env,
       // The engine must answer from the same file this is analysing.
       ...(rulesFile ? { AGENT_GUARD_RULES: rulesFile } : {}),
     },
@@ -117,12 +147,25 @@ function probe(rule) {
 }
 
 let dead = 0;
+let elsewhere = 0; // rules --env leaves out
 const unprovable = new Set();
 const live = new Set();
 
 rules.forEach((rule, i) => {
   const id = rule.id || '(unnamed)';
   const tag = from[i] !== own ? `  [${from[i]}]` : '';
+  let env;
+  try {
+    env = askIn(envsOf(rule));
+  } catch (e) {
+    console.log(`  DEAD       ${id} — ${e.message}${tag}`);
+    dead++;
+    return;
+  }
+  if (!env) {
+    elsewhere++;
+    return;
+  }
   const declared = ['path', 'pathRegex', 'command', 'commandRegex', 'content', 'contentRegex']
     .filter((k) => rule[k]);
   if (declared.length === 0) {
@@ -148,7 +191,7 @@ rules.forEach((rule, i) => {
     unprovable.add(id);
     return;
   }
-  const got = fire(payload);
+  const got = fire(payload, undefined, env);
   if (got.id === id) {
     console.log(`  live       ${id} (${got.verdict})${tag}`);
     live.add(id);
@@ -165,7 +208,8 @@ let failed = dead + problems.length;
 
 // Cases are how a regex rule earns "live", and how a rule proves it stays off the paths it should
 // not touch. Format: [{ "label": …, "payload": {…}, "expect": "rule-id"|null, "verdict": "block" }]
-// "loaded": ["skill"] asks as a session that has loaded those skills.
+// "loaded": ["skill"] asks as a session that has loaded those skills. "env" asks in that environment;
+// without it, a case that expects a rule is asked where the rule holds.
 // `verdictFor` lets a caller say what a case should now produce when the rules file has changed a
 // rule's action since the case was written.
 const SEVERITY = { none: 0, warn: 1, ask: 2, block: 3 };
@@ -177,7 +221,10 @@ const SEVERITY = { none: 0, warn: 1, ask: 2, block: 3 };
 function runCases(cases, source, verdictFor = (c) => c.verdict, inherited = false) {
   console.log(`\n${cases.length} case(s) from ${source}`);
   for (const c of cases) {
-    const got = fire(c.payload, c.loaded);
+    const aim = rules.find((r) => r.id === c.expect);
+    const env = askIn(c.env ? [].concat(c.env) : aim ? envsOf(aim) : ENVIRONMENTS);
+    if (!env) continue;
+    const got = fire(c.payload, c.loaded, env);
     const wantId = c.expect ?? null;
     const wantVerdict = verdictFor(c) ?? (wantId ? null : 'none');
     let ok = got.id === wantId && (!wantVerdict || got.verdict === wantVerdict);
@@ -196,19 +243,6 @@ function runCases(cases, source, verdictFor = (c) => c.verdict, inherited = fals
     const wanted = ok ? '' : `  wanted ${wantId || 'nothing'}${wantVerdict ? ` (${wantVerdict})` : ''}`;
     console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${(c.label || '').padEnd(28)} ${detail}${wanted}${note}`);
   }
-}
-
-// Cases can stay ASCII: a marker stands for a character a rule looks for, so a rule against
-// Cyrillic or the em dash can be tested from a file that contains neither.
-const MARKERS = {
-  '{{cyrillic}}': '\u043f\u043b\u0430\u043d',
-  '{{em-dash}}': '\u2014',
-  '{{hebrew}}': '\u05e9\u05dc\u05d5\u05dd',
-};
-function unmark(raw) {
-  return raw.replace(/\{\{(?:[a-z-]+|U\+[0-9A-Fa-f]{4,6})\}\}/g, (m) =>
-    MARKERS[m] || (m.startsWith('{{U+') ? String.fromCodePoint(parseInt(m.slice(4, -2), 16)) : m)
-  );
 }
 
 function readCases(file) {
@@ -266,16 +300,18 @@ const STRESS_LEN = 20000;
 const sandbox = vm.createContext({ re: null, s: '' });
 const timedTest = new vm.Script('re.test(s)');
 
+// Processor time, not the clock: on a busy machine a pattern waits its turn, and is no slower for it.
 function millis(source, input) {
   sandbox.re = new RegExp(source);
   sandbox.s = input;
-  const start = process.hrtime.bigint();
+  const start = process.cpuUsage();
   try {
-    timedTest.runInContext(sandbox, { timeout: SLOW_MS * 4 });
+    timedTest.runInContext(sandbox, { timeout: SLOW_MS * 8 });
   } catch {
     return Infinity;
   }
-  return Number(process.hrtime.bigint() - start) / 1e6;
+  const used = process.cpuUsage(start);
+  return (used.user + used.system) / 1000;
 }
 
 const grow = (s) => (s ? s.repeat(Math.ceil(STRESS_LEN / s.length)).slice(0, STRESS_LEN) : '');
@@ -310,7 +346,7 @@ rules.forEach((rule, i) => {
     }
     if (worst > SLOW_MS) {
       const tag = from[i] !== own ? `  [${from[i]}]` : '';
-      const took = worst === Infinity ? `over ${SLOW_MS * 4} ms` : `${Math.round(worst)} ms`;
+      const took = worst === Infinity ? `over ${SLOW_MS * 8} ms` : `${Math.round(worst)} ms`;
       console.log(`  SLOW       ${rule.id} — ${key} took ${took} on a ${STRESS_LEN / 1000} KB input; it can hang the hook${tag}`);
       slow++;
     }

@@ -4,6 +4,33 @@ What changed in each version of the agent-guard plugin, newest first. Rule ids, 
 preset names are a contract: a change to one is listed here, with what a project has to do about
 it. "Nothing to do" is said when that is the case.
 
+## Unreleased
+
+### Added
+
+- **`/agent-guard:init`** starts a rules file: it asks for a level and add-ons, suggests what the
+  project shows it needs, and writes nothing before that.
+- **`/agent-guard:migrate`** moves a project with rules of its own onto the presets. It judges each rule
+  by the project's own cases, shows what goes, what stays and what the owner has to decide, and
+  changes nothing until told.
+- **`env`**, a new field of a rule and of a case: `"windows"`, `"wsl"`, `"linux"`, or a list. The rule
+  holds only where Claude Code runs on such a system. `check.js` asks each rule where it holds;
+  `--env` picks one environment.
+- **A JSON schema**, `agent-guard.schema.json`. Add its address as `"$schema"` to have an editor
+  complete and check the file (see the README). Nothing to do otherwise.
+
+### Changed
+
+- `msys-path-conversion`, `powershell-encoding`, `heredoc-escapes`, `git-on-wsl-share` and
+  `wsl-inline-script` hold only on Windows. The traps are Git Bash's and Windows PowerShell's, and
+  elsewhere they were false alarms. A project that wants one everywhere copies the rule into its
+  own `rules` under the same id, without `env`.
+- **`check.js` fails on a field it does not know**, in the project's own file. The guard ignores such a
+  field, so a rule with a mistyped condition fired on more than it should. Start a note's name
+  with an underscore (`"_note"`).
+- `check.js` times a pattern in processor time, so a busy machine no longer makes a good rule `SLOW`.
+- `guard-off-in-settings` also stops `AGENT_GUARD_ENV` and `AGENT_GUARD_RULES` in a settings file.
+
 ## 0.5.1 (2026-12-22)
 
 ### Added

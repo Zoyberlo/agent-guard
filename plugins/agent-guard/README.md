@@ -31,6 +31,14 @@ whether or not anything was read:
 - **The rules** live in each project at `.claude/agent-guard.json`, which may extend presets.
 
 Install once, then every repo declares its own rules. A project without that file is unaffected.
+Three commands help with it, none of which the model can start by itself:
+
+- **`/agent-guard:init`** starts the file: it asks for a level and add-ons and writes them.
+- **`/agent-guard:migrate`** moves a project with rules of its own onto the presets. A preset holds a
+  rule when it stops every call the project's cases say that rule stops, at least as hard; the rest
+  stays the project's. It shows the proposal and what is left to decide, and changes nothing before
+  a yes. The files it replaces are kept beside the new ones as `*.before`.
+- **`/agent-guard:doctor`** says whether the guard is [running](#checking-that-the-guard-is-running).
 
 ## What a rule does
 
@@ -238,7 +246,8 @@ touch, which is usually the harder half:
 ]
 ```
 
-`expect: null` asserts silence. Exit is non-zero if any rule is dead or slow or
+`expect: null` asserts silence. A case that expects a rule is asked in an environment where the rule
+holds; `"env": "linux"` on a case names one, and `--env wsl` runs only what holds there. Exit is non-zero if any rule is dead or slow or
 any case disagrees, so this belongs in CI next to the linters.
 
 See [`examples/agent-guard.cases.example.json`](examples/agent-guard.cases.example.json).
@@ -266,6 +275,7 @@ See [`examples/agent-guard.cases.example.json`](examples/agent-guard.cases.examp
 | `pathRegex` | Regular expression against the file path. |
 | `command` / `commandRegex` | The same, against a shell command. Needs `"tools": ["Bash"]` or `["Bash", "PowerShell"]`. |
 | `content` / `contentRegex` | Matched against the whole tool input as JSON, so it sees the text being written. A newline in it is `\n`. |
+| `env` | `"windows"`, `"wsl"`, `"linux"`, or a list: the rule holds only where Claude Code runs on such a system, which the hook finds out by itself. macOS counts as `linux`. A project on a WSL share opened by Claude Code on Windows is `windows`. Everywhere when left out. |
 | `requiresSkill` | A skill's name. The rule fires only until that skill is loaded. See [Rules that wait for a skill](#rules-that-wait-for-a-skill). |
 | `action` | `"block"` (default), `"ask"` or `"warn"`. |
 | `onStop` | `false` keeps a content rule out of the Stop hook's re-check. |
@@ -286,6 +296,19 @@ declares no conditions matches nothing rather than everything.
 
 Paths are resolved to absolute and normalised to forward slashes before matching, so one pattern
 covers POSIX, Windows and UNC paths alike.
+
+A field that starts with an underscore is a note. Any other field the guard does not know is ignored
+by it, and reported by `check.js`: with a mistyped condition a rule fires on more than it should.
+
+An editor can catch that as you type. Put the schema's address in the file, and it completes the
+fields, the presets and the ids of inherited rules:
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/Zoyberlo/agent-guard/main/plugins/agent-guard/agent-guard.schema.json",
+  "extends": "standard"
+}
+```
 
 See `examples/agent-guard.example.json` for the shapes in one file, all but `requiresSkill`, which
 needs a skill to name.
@@ -402,13 +425,13 @@ cannot disarm everything in silence.
 node scripts/selftest.js
 ```
 
-102 cases covering both path conventions, tool scoping (`Monitor` and `NotebookEdit` included), a skill's shell commands, settings reloads and the owner told of a refused one, rules that wait for a skill, what the doctor makes of a broken setup, observe mode, the three actions and which one wins, the
+112 cases covering both path conventions, tool scoping (`Monitor` and `NotebookEdit` included), a skill's shell commands, settings reloads and the owner told of a refused one, rules that wait for a skill, what the doctor makes of a broken setup, environments, the schema, `init` and `migrate`, observe mode, the three actions and which one wins, the
 log, the escape hatch, every fail-open path, how presets resolve (order, replacement, `actions`,
 diamonds and cycles), the Stop hook's text re-check and gate, and `check.js` catching a slow
 pattern. Run it after touching the engine.
 
-The preset files are generated: a rule is changed in `tools/gen-presets.js` at the repository root,
-and running it rewrites `presets/`. CI fails when the two differ.
+The preset files and the schema are generated: a rule is changed in `tools/gen-presets.js` at the
+repository root, and running it rewrites them. CI fails when the two differ.
 
 A preset is checked with its own cases:
 

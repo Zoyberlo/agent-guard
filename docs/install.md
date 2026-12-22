@@ -55,8 +55,11 @@ The plugin takes effect in a new session, or after `/reload-plugins` in an open 
 
 ## 3. Turn it on in a project
 
-An installed plugin does nothing in a project that has no rules file. Create
-`.claude/agent-guard.json` in the project:
+An installed plugin does nothing in a project that has no rules file. Type `/agent-guard:init` in a
+session there: it asks which level and add-ons you want and writes the file. A project that already
+has rules and a guard of its own takes `/agent-guard:migrate` instead.
+
+Or create `.claude/agent-guard.json` by hand:
 
 ```json
 { "extends": "baseline" }
@@ -66,7 +69,7 @@ An installed plugin does nothing in a project that has no rules file. Create
 or a home directory, a plain force push, `git reset --hard`, hand edits under `.git/`, and a few
 more. It is safe to turn on without reading it first.
 
-Add the files the plugin writes to the project's `.gitignore`:
+Add the files the plugin writes to the project's `.gitignore` (`init` does it for you):
 
 ```
 .claude/agent-guard.log

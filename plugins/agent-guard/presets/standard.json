@@ -35,6 +35,7 @@
     },
     {
       "id": "git-on-wsl-share",
+      "env": "windows",
       "tools": ["Bash", "PowerShell"],
       "commandRegex": "\\bgit(?:\\.exe)?\\b[^;&|\\n]*\\s[\"']?[\\\\/]{2}wsl(?:\\.localhost|\\$)[\\\\/]|\\b(?:cd|pushd|Set-Location|sl)\\s+[\"']?[\\\\/]{2}wsl(?:\\.localhost|\\$)[\\\\/][^;&|\\n]*(?:&&|;)\\s*git\\b",
       "message": "Git from Windows on a \\\\wsl.localhost share leaves a stale .git/index.lock behind, reports every file as changed because of line endings, and trips \"dubious ownership\". Run git inside WSL: wsl.exe -d <distro> --cd <linux path> -e git ..."
@@ -99,7 +100,7 @@
     {
       "id": "guard-off-in-settings",
       "pathRegex": "/\\.claude/(?:settings(?:\\.local)?|agent-guard)\\.json$",
-      "contentRegex": "AGENT_GUARD_OFF|disableAllHooks\\\\?\"\\s*:\\s*true|agent-guard@[\\w.-]+\\\\?\"\\s*:\\s*false|^(?![\\s\\S]*?\"old_string\":\"(?:[^\"\\\\]|\\\\.)*?mode\\\\?\"\\s*:\\s*\\\\?\"observe)[\\s\\S]*?\"(?:new_string|content)\":\"(?:[^\"\\\\]|\\\\.)*?mode\\\\?\"\\s*:\\s*\\\\?\"observe",
+      "contentRegex": "AGENT_GUARD_(?:OFF|ENV|RULES)|disableAllHooks\\\\?\"\\s*:\\s*true|agent-guard@[\\w.-]+\\\\?\"\\s*:\\s*false|^(?![\\s\\S]*?\"old_string\":\"(?:[^\"\\\\]|\\\\.)*?mode\\\\?\"\\s*:\\s*\\\\?\"observe)[\\s\\S]*?\"(?:new_string|content)\":\"(?:[^\"\\\\]|\\\\.)*?mode\\\\?\"\\s*:\\s*\\\\?\"observe",
       "message": "This turns the guard off or down: AGENT_GUARD_OFF, disableAllHooks (every hook, from the next call on), agent-guard set to false under enabledPlugins, or observe mode in agent-guard.json, where nothing blocks. That is the owner's switch, not the agent's. If a rule is in the way, say which and why, and let the owner decide. If the owner already set observe mode, change the file with Edit and leave that line as it is."
     },
     {
@@ -224,6 +225,7 @@
     },
     {
       "id": "heredoc-escapes",
+      "env": "windows",
       "action": "warn",
       "tools": ["Bash"],
       "commandRegex": "<<-?\\s*[\"']?\\w+[\"']?[\\s\\S]*\\\\\\\\n",
@@ -245,6 +247,7 @@
     },
     {
       "id": "wsl-inline-script",
+      "env": "windows",
       "action": "warn",
       "tools": ["Bash", "PowerShell"],
       "commandRegex": "\\bwsl(?:\\.exe)?\\b(?:(?!\\b(?:ba)?sh\\s)[^\\n])*\\b(?:ba)?sh\\s+(?:-\\w+\\s+)*-\\w*c\\w*\\s+(?:\"[^\"]*?(?:\\$|>|<|\\||`|\\bfor\\b|\\bdo\\b)|'[^']*?(?:\\$|>|<|\\||`|\\bfor\\b|\\bdo\\b))",
@@ -252,6 +255,7 @@
     },
     {
       "id": "msys-path-conversion",
+      "env": "windows",
       "action": "warn",
       "tools": ["Bash"],
       "commandRegex": "^(?![\\s\\S]*MSYS_NO_PATHCONV=1)[\\s\\S]*?(?:\\b(?:wsl(?:\\.exe)?|adb)\\b[^;&|\\n]*\\s[\"']?/(?:mnt|home|tmp|usr|etc|opt|var|root|srv|sdcard|data|system)(?:/|\\b)|\\.exe[\"']?\\s+(?:[^;&|\\n]*\\s)?/[A-Za-z]{1,2}(?=\\s|$))",
@@ -266,6 +270,7 @@
     },
     {
       "id": "powershell-encoding",
+      "env": "windows",
       "action": "warn",
       "tools": ["PowerShell"],
       "commandRegex": "(?:\\bOut-File\\b|\\bSet-Content\\b|\\bAdd-Content\\b|(?<![\\d&])>>?)\\s*(?:-\\w+\\s+)*[\"']?[^\\s;|\"']*\\.(?:json|properties|ya?ml|xml|ini|toml|csv|txt|md|gradle|cfg|conf|ps1)\\b",

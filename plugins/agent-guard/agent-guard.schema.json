@@ -1,0 +1,1064 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/Zoyberlo/agent-guard/main/plugins/agent-guard/agent-guard.schema.json",
+  "title": "agent-guard rules",
+  "description": "The rules a project has agent-guard enforce: .claude/agent-guard.json.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "This schema, so an editor can check the file."
+    },
+    "description": {
+      "type": "string",
+      "description": "For people. The guard does not read it."
+    },
+    "mode": {
+      "enum": [
+        "enforce",
+        "observe"
+      ],
+      "description": "observe: rules warn and log what they would have done, and refuse nothing. Read from the project's own file only."
+    },
+    "extends": {
+      "anyOf": [
+        {
+          "enum": [
+            "baseline",
+            "standard",
+            "strict",
+            "english-only",
+            "no-em-dash",
+            "plain-commits",
+            "study-only",
+            "skills",
+            "laravel"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "enum": [
+              "baseline",
+              "standard",
+              "strict",
+              "english-only",
+              "no-em-dash",
+              "plain-commits",
+              "study-only",
+              "skills",
+              "laravel"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      ],
+      "description": "One level (baseline, standard, strict), and any add-ons beside it."
+    },
+    "actions": {
+      "type": "object",
+      "properties": {
+        "rm-root-or-home": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "baseline: block by default. A delete aimed at the filesystem root or a home directory."
+        },
+        "bulk-delete-root-or-home": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "baseline: block by default. This deletes whatever is in the filesystem root or a home directory."
+        },
+        "rm-empty-variable": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "baseline: block by default. If the variable is empty or unset, this deletes from the root."
+        },
+        "trap-deferred-delete": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "baseline: block by default. In single quotes the variable is read when the trap fires, not when it is set, so the delete hits whatever the variable holds at exit."
+        },
+        "delete-in-script": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "baseline: block by default. This script deletes the root, a home directory, a path that is the root when its variable is empty, or, from a single-quoted trap, whatever a variable holds when the script ends."
+        },
+        "tilde-directory": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "baseline: block by default. A quoted or escaped ~ is not the home directory."
+        },
+        "force-push": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "baseline: block by default. A plain force push overwrites the remote branch whatever is on it, including commits you have never fetched."
+        },
+        "discard-uncommitted": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "baseline: block by default. This throws away uncommitted changes, and git keeps no copy to get them back."
+        },
+        "clean-untracked": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "baseline: block by default. git clean deletes untracked files for good, and with -x the ignored ones too, which is where .env and local config live."
+        },
+        "git-internals": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "baseline: block by default. Files under .git/ are git's own database, and a hand edit there can corrupt the repository with no undo."
+        },
+        "docker-volumes": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "baseline: block by default. This deletes Docker volumes, and the databases and buckets that live in them, with no copy kept."
+        },
+        "wsl-unregister": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "baseline: block by default. This deletes a WSL distribution and its whole virtual disk."
+        },
+        "curl-pipe-shell": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: block by default. A downloaded script piped straight into a shell runs code nobody has read."
+        },
+        "database-wipe": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: block by default. This empties a database, and unless the command names a test database it is the one .env points at."
+        },
+        "sql-drops-data": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: block by default. This SQL throws rows away for good."
+        },
+        "infra-teardown": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: ask by default. This tears down infrastructure."
+        },
+        "force-add-ignored": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: block by default. git add -f commits what .gitignore keeps out on purpose."
+        },
+        "git-on-wsl-share": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: block by default. Git from Windows on a \\\\wsl.localhost share leaves a stale .git/index.lock behind, reports every file as changed because of line endings, and trips \"dubious ownership\"."
+        },
+        "delete-ci-config": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: block by default. Deleting the CI file does not turn CI off."
+        },
+        "skip-git-hooks": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: block by default. This skips the project's git hooks."
+        },
+        "gh-repo-delete": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: block by default. This deletes a GitHub repository."
+        },
+        "gh-cannot-undo": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: ask by default. This cannot be taken back from the command line."
+        },
+        "test-file-deleted": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. This deletes a test file."
+        },
+        "secret-in-content": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: block by default. This writes a literal credential."
+        },
+        "secrets-sent-out": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: block by default. This sends a secrets file off the machine."
+        },
+        "inline-code-delete": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. This inline code deletes a directory tree, and the path it builds starts at the root or a home directory, where rm-root-or-home cannot see it."
+        },
+        "guard-off-switch": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: block by default. AGENT_GUARD_OFF, disabling or uninstalling the plugin, and removing its marketplace are the owner's switches, not the agent's."
+        },
+        "guard-off-in-settings": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: block by default. This turns the guard off or down."
+        },
+        "guard-files-by-shell": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: block by default. This writes, from the shell, a file that decides what the guard does."
+        },
+        "installed-plugins": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: block by default. Files under ~/.claude/plugins are installed plugins and their state, this guard among them."
+        },
+        "mcp-server-config": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: ask by default. This changes which MCP servers Claude Code starts."
+        },
+        "mcp-server-add": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: ask by default. This registers or rewrites an MCP server."
+        },
+        "kill-by-name": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: block by default. Stopping processes by name stops whatever matches, including what the owner started."
+        },
+        "commit-secrets": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: block by default. This stages an environment file, a key or a keystore."
+        },
+        "invisible-characters": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: block by default. The text being written holds an invisible or control character."
+        },
+        "windows-device-name": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: block by default. On Windows CON, PRN, AUX, NUL, COM1-9 and LPT1-9 are devices, whatever the extension."
+        },
+        "system-settings": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: block by default. This changes the machine, not the project."
+        },
+        "ps1-smart-quotes": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: block by default. Windows PowerShell 5.1 reads a .ps1 without a BOM as the ANSI code page, where curly quotes turn into string delimiters and the script breaks somewhere else."
+        },
+        "publish": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: ask by default. This publishes."
+        },
+        "persistent-env": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: ask by default. This sets an environment variable for good, for every program the owner runs from now on."
+        },
+        "shell-profile": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: ask by default. This is the owner's shell profile."
+        },
+        "delete-agent-notes": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: ask by default. Agent notes under .agent/ are often kept out of git, so a deletion there cannot be undone."
+        },
+        "secrets-and-env": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: ask by default. Environment files, keys and credentials change only when the owner asked."
+        },
+        "env-via-shell": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: ask by default. Writing a .env file from a command (a redirect, tee, sed -i, cp, Set-Content, a Python or Node write) is the same change as editing it, and it needs the owner's request."
+        },
+        "env-read-via-shell": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: ask by default. This prints a .env file, and every value in it lands in the transcript."
+        },
+        "credential-in-command": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: ask by default. A literal credential in a command stays in the transcript and the shell history."
+        },
+        "piped-test-gate": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. A pipe between a check and the && that depends on it reads the pipe's exit code, not the check's."
+        },
+        "heredoc-escapes": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. A heredoc that embeds source with backslash escapes is mangled on the way in on some setups (seen with Git Bash on Windows)."
+        },
+        "scratch-in-tmp": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. /tmp is wiped on restarts and upgrades."
+        },
+        "pkill-self-match": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. pkill -f and pgrep -f match the very shell whose command line contains the pattern."
+        },
+        "wsl-inline-script": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. A script passed inline through wsl.exe ..."
+        },
+        "msys-path-conversion": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. Git Bash rewrites an argument that looks like a POSIX path before a Windows program sees it."
+        },
+        "scripted-edit": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. An edit made by a script goes past the editor's checks and asserts nothing about what it matched."
+        },
+        "powershell-encoding": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. Windows PowerShell 5.1 writes UTF-16 with > and Out-File, the ANSI code page with Set-Content, and a BOM with -Encoding utf8."
+        },
+        "zip-backslashes": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. Windows PowerShell 5.1 writes backslashes into zip entry names, and tools that follow the zip format refuse them."
+        },
+        "synthetic-input": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. Synthetic keys and clicks go to whatever window is in front, and that may be the owner's."
+        },
+        "swallowed-error": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. An empty catch turns a failure into silence."
+        },
+        "silenced-install": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. This throws away the output of an install, so a failure looks like a success."
+        },
+        "gitignore-inline-comment": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. .gitignore has no inline comments."
+        },
+        "nul-redirect": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. In Bash, nul is not the null device."
+        },
+        "formatter-whole-tree": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. A formatter or autofixer run on the whole tree rewrites files this change never touched, and the diff stops showing what changed."
+        },
+        "analyzer-baseline": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. This is an analyser's baseline."
+        },
+        "suppression-added": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. This silences a check instead of satisfying it."
+        },
+        "dependency-upgrade": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. This moves dependencies the change did not ask to move."
+        },
+        "migration-edit": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. Migrations run forward only."
+        },
+        "rg-misses-hidden": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. rg skips hidden and gitignored paths, which is where agent notes usually live (.agent/, docs kept out of git)."
+        },
+        "guard-itself": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "standard: warn by default. This file is part of the guard."
+        },
+        "git-state-change": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "strict: block by default. State-changing git, gh and glab are printed for the owner, not run."
+        },
+        "ci-and-deploy": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "strict: ask by default. CI, deployment and container files change only when the owner asked."
+        },
+        "install-tools": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "strict: ask by default. This installs a tool on the machine rather than a dependency in the project."
+        },
+        "new-dependency": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "strict: ask by default. This adds a dependency to the project."
+        },
+        "unpinned-latest": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "strict: warn by default. \"latest\" is whatever was published last, so the same command fetches something different next week."
+        },
+        "no-cyrillic": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "english-only: block by default. No Cyrillic in code or agent docs."
+        },
+        "no-em-dash": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "no-em-dash: block by default. No em dash (U+2014) in code."
+        },
+        "commit-trailer": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "plain-commits: block by default. The owner's convention."
+        },
+        "commit-body": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "plain-commits: block by default. The owner's convention."
+        },
+        "commit-subject-case": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "plain-commits: block by default. The owner's convention."
+        },
+        "study-only-edit": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "study-only: ask by default. Study only."
+        },
+        "study-only-shell": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "study-only: ask by default. Study only, through the shell."
+        },
+        "skill-no-description": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "skills: block by default. A skill is chosen by its description."
+        },
+        "skill-long-description": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "skills: block by default. A skill's description may hold 1,024 characters."
+        },
+        "skill-says-no-when": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "skills: warn by default. This description says what the skill does and not when to use it, and \"when\" is what makes Claude pick it."
+        },
+        "skill-first-person": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "skills: warn by default. Write a skill's description in the third person."
+        },
+        "skill-too-long": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "skills: warn by default. Over 500 lines."
+        },
+        "skill-shouts": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "skills: warn by default. Three or more words in capitals (ALWAYS, NEVER, MUST, CRITICAL)."
+        },
+        "test-db-pointer": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "laravel: block by default. This points the test suite at a database whose name does not say test."
+        },
+        "test-env-fallback": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "laravel: warn by default. --env=testing reads .env.testing, and when there is none it falls back to .env and the development database without a word."
+        },
+        "tinker-execute": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "laravel: warn by default. tinker --execute swallows multi-line PHP badly, and a bare tinker waits for a terminal the tool does not have, so the call hangs."
+        },
+        "migration-backfill": {
+          "enum": [
+            "block",
+            "ask",
+            "warn",
+            "off"
+          ],
+          "description": "laravel: warn by default. This migration writes to existing rows."
+        }
+      },
+      "additionalProperties": {
+        "enum": [
+          "block",
+          "ask",
+          "warn",
+          "off"
+        ]
+      },
+      "description": "What a rule inherited from a preset does here instead: block, ask, warn, or off."
+    },
+    "stopGate": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "description": "A command run on the uncommitted changes before a turn may end."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "command": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The command."
+            },
+            "tries": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "How often a failure is sent back to the agent; 3 by default."
+            }
+          },
+          "patternProperties": {
+            "^_": {}
+          },
+          "additionalProperties": false,
+          "required": [
+            "command"
+          ]
+        }
+      ],
+      "description": "A command that must pass before a turn ends, such as the tests."
+    },
+    "rules": {
+      "type": "array",
+      "description": "The project's own rules. One with the id of an inherited rule replaces it.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The rule's name in the log, in messages and in actions."
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What the agent reads when the rule fires: what to do instead, not only what is forbidden."
+          },
+          "action": {
+            "enum": [
+              "block",
+              "ask",
+              "warn"
+            ],
+            "description": "block (the default) refuses the call, ask leaves it to the owner, warn lets it through with the message."
+          },
+          "env": {
+            "anyOf": [
+              {
+                "enum": [
+                  "windows",
+                  "wsl",
+                  "linux"
+                ]
+              },
+              {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "windows",
+                    "wsl",
+                    "linux"
+                  ]
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              }
+            ],
+            "description": "Only where Claude Code runs on this system. Everywhere when left out; macOS counts as linux."
+          },
+          "tools": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "description": "A tool."
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "A tool."
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              }
+            ],
+            "description": "The tools the rule watches; Edit and Write by default. Name Bash and PowerShell for a command."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Part of the file's path, with forward slashes."
+          },
+          "pathRegex": {
+            "type": "string",
+            "format": "regex",
+            "minLength": 1,
+            "description": "A JavaScript regular expression, without flags, matched against the file's absolute path, with forward slashes. A backslash is doubled in JSON."
+          },
+          "command": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Part of the shell command."
+          },
+          "commandRegex": {
+            "type": "string",
+            "format": "regex",
+            "minLength": 1,
+            "description": "A JavaScript regular expression, without flags, matched against the shell command. A backslash is doubled in JSON."
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Part of the tool's input, which holds the text being written."
+          },
+          "contentRegex": {
+            "type": "string",
+            "format": "regex",
+            "minLength": 1,
+            "description": "A JavaScript regular expression, without flags, matched against the tool's input as JSON, where a line break is \\\\n. A backslash is doubled in JSON."
+          },
+          "requiresSkill": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Fires only until this skill is loaded: its folder's name, or plugin:skill."
+          },
+          "onStop": {
+            "type": "boolean",
+            "description": "false keeps a rule about content out of the check at the end of a turn."
+          }
+        },
+        "patternProperties": {
+          "^_": {}
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "message"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "path"
+            ]
+          },
+          {
+            "required": [
+              "pathRegex"
+            ]
+          },
+          {
+            "required": [
+              "command"
+            ]
+          },
+          {
+            "required": [
+              "commandRegex"
+            ]
+          },
+          {
+            "required": [
+              "content"
+            ]
+          },
+          {
+            "required": [
+              "contentRegex"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "patternProperties": {
+    "^_": {}
+  },
+  "additionalProperties": false
+}

@@ -913,6 +913,158 @@ check('check: a rule that waits for a skill nobody has is dead', () => {
   return r.code === 1 && /DEAD\s+needs-migrations — requires the skill "agtest-migrations", and there is no/.test(r.out);
 });
 
+// --- rules for one environment ------------------------------------------------------------------
+
+const ONLY_WSL = { rules: [{ id: 'only-wsl', env: 'wsl', path: '/src/', message: 'm' }, { id: 'two', env: ['windows', 'linux'], path: '/lib/', message: 'm' }] };
+const inEnv = (env, file, config = ONLY_WSL) => run(edit(file), { config, env: { AGENT_GUARD_ENV: env } });
+
+check('env: a rule holds where it says, and nowhere else', () =>
+  inEnv('wsl', '/p/src/a.js').code === 2 && inEnv('windows', '/p/src/a.js').code === 0 && inEnv('linux', '/p/src/a.js').code === 0 &&
+  inEnv('windows', '/p/lib/a.js').code === 2 && inEnv('linux', '/p/lib/a.js').code === 2 && inEnv('wsl', '/p/lib/a.js').code === 0);
+
+check('env: found out from the machine, whatever a wrong name says', () => {
+  const { environment } = require('./rules');
+  const here = environment({});
+  return (process.platform === 'win32' ? here === 'windows' : ['wsl', 'linux'].includes(here)) && environment({ AGENT_GUARD_ENV: 'mars' }) === here;
+});
+
+check('env: a name that is no environment is reported, and the rule skipped', () => {
+  const r = inEnv('linux', '/p/src/a.js', { rules: [{ ...ONLY_WSL.rules[0], env: 'mac' }] });
+  return r.code === 0 && r.context.includes('"env" is "mac"; use windows, wsl, linux');
+});
+
+function checkIn(config, cases, ...args) {
+  const dir = makeProject(config);
+  const file = path.join(dir, 'cases.json');
+  fs.writeFileSync(file, JSON.stringify(cases));
+  const r = spawnSync(process.execPath, [CHECK, '--project', dir, '--cases', file, ...args], { encoding: 'utf8' });
+  fs.rmSync(dir, { recursive: true, force: true });
+  return { code: r.status, out: r.stdout + r.stderr };
+}
+
+check('check: every environment is covered in one run, or one is picked out', () => {
+  const at = (file, more) => ({ label: file, payload: { tool_name: 'Edit', tool_input: { file_path: file, new_string: 'x' } }, ...more });
+  const cases = [at('/p/src/a.js', { expect: 'only-wsl' }), at('/p/lib/a.js', { expect: 'two' }), at('/p/src/a.js', { expect: null, env: 'linux' })];
+  const all = checkIn(ONLY_WSL, cases);
+  const one = checkIn(ONLY_WSL, cases, '--env', 'wsl');
+  return all.code === 0 && /2 live, 0 unprovable, 0 dead/.test(all.out) && one.code === 0 && /1 live/.test(one.out) && !/two/.test(one.out);
+});
+
+// --- the schema, and the fields it knows ---------------------------------------------------------
+
+const SCHEMA = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'agent-guard.schema.json'), 'utf8'));
+
+check('schema: it names every preset, every inherited rule and every field a preset uses', () => {
+  const { listPresets, loadPreset } = require('./rules');
+  const names = listPresets();
+  const rules = names.flatMap((n) => loadPreset(n).rules || []);
+  const known = SCHEMA.properties;
+  return JSON.stringify([...known.extends.anyOf[0].enum].sort()) === JSON.stringify(names) &&
+    rules.every((r) => known.actions.properties[r.id]) && rules.every((r) => Object.keys(r).every((k) => known.rules.items.properties[k])) &&
+    names.every((n) => Object.keys(loadPreset(n)).every((k) => known[k]));
+});
+
+check('check: a mistyped field is a problem, and a note is not', () => {
+  const rule = { id: 'r', path: '/src/', message: 'm' };
+  const typo = checkRules({ rules: [{ ...rule, contnet: 'x' }] });
+  const top = checkRules({ extend: 'baseline', rules: [rule] });
+  const note = checkRules({ _note: 'why', $schema: 'x', rules: [{ ...rule, _since: '2026' }] });
+  return typo.code === 1 && /PROBLEM\s+rule "r": there is no field "contnet"/.test(typo.out) && top.code === 1 && /no field "extend"/.test(top.out) && note.code === 0;
+});
+
+// --- init and migrate ----------------------------------------------------------------------------
+
+function script(name, dir, ...args) {
+  const r = spawnSync(process.execPath, [path.join(__dirname, name), '--project', dir, ...args], { encoding: 'utf8' });
+  return { code: r.status, out: r.stdout + r.stderr };
+}
+function withProject(files, fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-guard-'));
+  for (const [rel, body] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dir, rel), typeof body === 'string' ? body : JSON.stringify(body));
+  }
+  try {
+    return fn(dir, (rel) => (fs.existsSync(path.join(dir, rel)) ? fs.readFileSync(path.join(dir, rel), 'utf8') : null));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+check('init: says what it would write, and writes only when told', () =>
+  withProject({ 'backend/composer.json': { require: { 'laravel/framework': '^12' } }, '.gitignore': 'vendor/' }, (dir, read) => {
+    const look = script('init.js', dir);
+    const untouched = read('.claude/agent-guard.json') === null && read('.gitignore') === 'vendor/';
+    const wrote = script('init.js', dir, '--level', 'baseline', '--observe', '--write');
+    const config = JSON.parse(read('.claude/agent-guard.json'));
+    const again = script('init.js', dir, '--write');
+    return look.code === 0 && look.out.includes('Suggested: laravel') && untouched && wrote.code === 0 &&
+      JSON.stringify(config.extends) === '["baseline","laravel"]' && config.mode === 'observe' && config.$schema === SCHEMA.$id &&
+      read('.gitignore') === 'vendor/\n.claude/agent-guard.log\n.claude/agent-guard.state.json\n' && again.code === 2;
+  }));
+
+const shell = (command) => ({ tool_name: 'Bash', tool_input: { command } });
+const OWN = {
+  _note: 'kept',
+  rules: [
+    { id: 'my-force-push', tools: ['Bash'], commandRegex: 'push\\s+--force', message: 'm' },
+    { id: 'my-env', tools: ['Bash'], action: 'block', command: 'setx ', message: 'm' },
+    { id: 'blades', path: '/views/', message: 'm' },
+    { id: 'untested', path: '/untested/', message: 'm' },
+    { id: 'curl-pipe-shell', tools: ['Bash'], command: 'my-installer', message: 'm' },
+  ],
+};
+const OWN_CASES = [
+  { label: 'force', payload: shell('git push --force'), expect: 'my-force-push', verdict: 'block' },
+  { label: 'setx', payload: shell('setx A 1'), expect: 'my-env', verdict: 'block' },
+  { label: 'blade', payload: edit('/p/views/a.blade.php'), expect: 'blades', verdict: 'block' },
+  { label: 'installer', payload: shell('my-installer'), expect: 'curl-pipe-shell', verdict: 'block' },
+  { label: 'ordinary edit', payload: edit('/p/app/a.php'), expect: null },
+  { label: 'reset', payload: shell('git reset --hard'), expect: null },
+];
+const OWN_FILES = {
+  '.claude/agent-guard.json': OWN,
+  '.claude/agent-guard.cases.json': OWN_CASES,
+  '.claude/settings.json': { hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: 'node .claude/guard.js' }] }] } },
+};
+
+check('migrate: judged by the cases: what a preset holds goes, the rest stays, and the old cases still pass', () => {
+  const { propose } = require('./migrate');
+  const p = propose({ config: OWN, cases: OWN_CASES, projectDir: '/p' });
+  const kept = Object.fromEntries(p.kept.map((k) => [k.rule.id, k.id]));
+  return p.dropped.map((d) => d.rule.id).join() === 'my-force-push,my-env' &&
+    p.config.actions['persistent-env'] === 'block' && // softer in the preset, so set to the project's strength
+    kept.blades === 'blades' && kept.untested === 'untested' &&
+    kept['curl-pipe-shell'] === 'curl-pipe-shell-own' && // the preset's rule of that name stops more
+    !p.names.includes('study-only') && // it would stop the ordinary edit
+    p.stopped.map((s) => s.c.label).join() === 'reset' && !p.weaker.length && !p.problems.length && p.config._note === 'kept';
+});
+
+check('migrate: changes nothing until told, and then keeps what was there', () =>
+  withProject(OWN_FILES, (dir, read) => {
+    // baseline, so that check.js has a hundred cases to run and not five hundred
+    const look = script('migrate.js', dir, '--level', 'baseline');
+    const untouched = read('.claude/agent-guard.json') === JSON.stringify(OWN);
+    const wrote = script('migrate.js', dir, '--level', 'baseline', '--out', path.join(dir, '.claude'));
+    const config = JSON.parse(read('.claude/agent-guard.json'));
+    config.actions = { ...config.actions, 'discard-uncommitted': 'off' }; // the owner's decision
+    fs.writeFileSync(path.join(dir, '.claude/agent-guard.json'), JSON.stringify(config));
+    const checked = spawnSync(process.execPath, [CHECK, '--project', dir, '--cases', path.join(dir, '.claude/agent-guard.cases.json')], { encoding: 'utf8' });
+    return look.code === 0 && look.out.includes('the PreToolUse hook that runs .claude/guard.js') && untouched && wrote.code === 0 &&
+      read('.claude/agent-guard.json.before') === JSON.stringify(OWN) && checked.status === 0;
+  }));
+
+check('migrate: markers in the cases are read, and written back as markers', () => {
+  const { propose } = require('./migrate');
+  const { unmark } = require('./rules');
+  const written = [{ label: 'cyrillic', payload: write_('/p/app/a.php', '// {{cyrillic}}'), expect: 'mine' }];
+  const p = propose({ config: { rules: [{ id: 'mine', contentRegex: '[\\u0400-\\u04FF]', message: 'm' }] }, cases: JSON.parse(unmark(JSON.stringify(written))), written, projectDir: '/p' });
+  return p.names.includes('english-only') && p.dropped.length === 1 && p.cases[0].expect === 'no-cyrillic' && p.cases[0].payload.tool_input.content.includes('{{cyrillic}}');
+});
+function write_(file_path, content) {
+  return { tool_name: 'Write', tool_input: { file_path, content } };
+}
+
 let passed = 0;
 let failed = 0;
 for (const { name, fn } of cases) {

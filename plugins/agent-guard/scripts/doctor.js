@@ -17,7 +17,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { findConfig, modeOf, resolve } = require('./rules');
+const { environment, envsOf, findConfig, modeOf, resolve } = require('./rules');
 
 const NAME = 'agent-guard';
 const ROOT = path.join(__dirname, '..');
@@ -183,8 +183,17 @@ function diagnose({ projectDir, userDir, managed = managedDir(), live, env = pro
   else {
     const { rules, presets, problems } = resolve(found.config, { label: path.basename(found.file) });
     const { mode, problem } = modeOf(found.config);
-    speaks = rules.length > 0;
-    say(speaks ? 'ok' : 'fail', `${rules.length} rule(s) in force${presets.length ? `, from ${presets.join(', ')} and the project's own file` : ''}.`);
+    const holds = (rule) => {
+      try {
+        return envsOf(rule).includes(environment(env));
+      } catch {
+        return false; // check.js says what is wrong with it
+      }
+    };
+    const here = rules.filter(holds).length;
+    speaks = here > 0;
+    const others = rules.length - here;
+    say(speaks ? 'ok' : 'fail', `${here} rule(s) in force on ${environment(env)}${presets.length ? `, from ${presets.join(', ')} and the project's own file` : ''}${others ? `; ${others} more are for another system` : ''}.`);
     if (mode === 'observe') say('warn', 'Observe mode: the rules warn and nothing is refused. Take the "mode" line out to enforce them.');
     [...problems, ...(problem ? [problem] : [])].forEach((p) => say('warn', p));
   }

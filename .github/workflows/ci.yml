@@ -27,7 +27,7 @@ jobs:
       - name: The presets are what the generator makes
         run: |
           node tools/gen-presets.js
-          git diff --exit-code -- plugins/agent-guard/presets
+          git diff --exit-code -- plugins/agent-guard/presets plugins/agent-guard/agent-guard.schema.json
       - name: Every preset rule still fires, and stays off what it should not touch
         run: |
           for preset in plugins/agent-guard/presets/*.json; do

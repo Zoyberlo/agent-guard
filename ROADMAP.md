@@ -227,57 +227,38 @@ Candidates for an add-on, `lean`, each benched before it ships:
 Report D's own lesson stays the rule here: a hook's savings counter can claim millions of tokens
 while the bill goes up. Only the bench decides.
 
-## 0.6: a sharper engine
+## 0.6: the rest of the program
 
-- **Rules cost time as they grow.** Every Bash call compiles every shell rule's regex in a fresh
-  process. Measured 2026-12-20 on a loaded machine (Node alone took 88 ms): matching one Bash call
-  under `strict` went from 26 ms at a954816 to 49 ms with the 0.4 rules. An optional `requires`
-  field, literal strings one of which must be in the command before the regex is compiled at all,
-  would skip most of them. The generator writes it for the long rules, and `check.js` proves every
-  case still fires with it; a `requires` that misses an alternative of its regex is a dead rule.
-- **Parser trial.** On a branch, vendor a pure-JS bash parser (unbash is the first candidate) and
-  match shell rules against each simple command instead of the raw line. A command that cannot be
-  parsed asks rather than passes. It is adopted only if all of these hold: every preset case still
-  passes, the false positives it was meant to remove are gone, no rule is `SLOW`, it adds at most
-  15 ms to a guarded call (today Node starts in 44 ms and the guard adds about 10), the licence is
-  MIT-compatible (unbash: ISC) and the vendored code is under 200 KB. Before writing it, read how
-  [cc-safety-net](https://github.com/kenryu42/cc-safety-net) (MIT, Node, no dependencies) looks
-  inside `bash -c` and `python -c`. PowerShell keeps its regexes either way; no parser for it runs
-  in Node.
-- **Rules per environment**, as decided above. The hook detects its environment (`win32` is
-  `windows`; `WSL_DISTRO_NAME`, `WSL_INTEROP` or a Microsoft kernel string is `wsl`; the rest is
-  `linux`), and a rule or a case may carry `"env"`. An `actions` entry aimed at a rule of another
-  environment is not a problem. `check.js --env` checks one environment and by default all three;
-  the log line names the environment. Then:
-    - mark the rules whose trap exists in one place: `msys-path-conversion`, `powershell-encoding`,
-      `nul-redirect`, `heredoc-escapes`, `git-on-wsl-share`, `wsl-inline-script` for `windows`;
-      `pkill-self-match`, `scratch-in-tmp` for `wsl` and `linux`;
-    - split `kill-by-name` and `persistent-env` into per-environment halves under the same id;
-    - start new ones as warnings: `wsl-shutdown` and `git-on-windows-drive` (`/mnt/c/…`) in `wsl`,
-      `wsl-config` (ask) for `/etc/wsl.conf` and `.wslconfig`, `system-settings` for `timedatectl`,
-      `ufw`, `sysctl -w`, `systemctl enable` in `linux` and `wsl`.
-
-  The os-split note proposed overlay files per environment (`standard.windows.json`); one
-  mechanism, the `env` field, does the same with less machinery. Overlay files stay an option if
-  `check.js --env` and the README's per-environment table do not make the three sets clear enough.
+- [x] **Rules per environment.** `"env"` on a rule or a case names `windows`, `wsl` or `linux`; the hook
+  finds out where it runs. `check.js` covers all three in one run, and `--env` picks one. Five rules
+  are for `windows` now, the ones that raised false alarms elsewhere: `msys-path-conversion`,
+  `powershell-encoding`, `heredoc-escapes`, `git-on-wsl-share`, `wsl-inline-script`. Decided
+  against, from the first sketch:
+    - keeping `pkill-self-match` and `scratch-in-tmp` to Linux, and splitting `kill-by-name` and
+      `persistent-env`: from Windows the agent reaches into WSL with `wsl.exe -e`, and from WSL
+      back with `taskkill.exe` and `setx.exe`, so those traps are open everywhere;
+    - new rules for `wsl --shutdown`, `.wslconfig`, `systemctl` and the like: nothing has gone wrong
+      with them yet, and a rule names something that did.
 - [x] **`doctor`.** `/agent-guard:doctor` answers "is the guard live here?": the plugin installed and
   on for this project, no `disableAllHooks` in force, the hooks in place, Node new enough, rules to
   enforce, and no second guard from before the plugin. The failure it exists for is the same as
   `check.js`'s: a guard that is not running looks exactly like a guard with nothing to say. Settings
   can only suggest that hooks run, so in a session it asks for proof: its own command goes through
   the guard, which leaves a stamp when it sees it.
-- **A JSON schema for `agent-guard.json`**, so an editor flags a mistyped field before the guard
-  quietly ignores it.
-- **`init` and `migrate`.** `init` writes a first `agent-guard.json` for a project from a level and
-  the add-ons it asks about. `migrate` reads a project's existing rules and cases, says which rules
-  a preset already holds, writes the `extends` version, keeps what is the project's own, and lists
-  what it could not map. Built for the procedure below.
+- [x] **A JSON schema for `agent-guard.json`**, written by the generator, so an editor completes the
+  presets and the rules by name and flags a mistyped field. `check.js` reports such a field too:
+  the engine does not know it, and a rule with a mistyped condition fires on more than it should.
+- [x] **`init` and `migrate`**, as commands and as scripts. `/agent-guard:init` starts a rules file from a
+  level and the add-ons the owner picks. `/agent-guard:migrate` works out what a project's own rules
+  would look like on the presets, judged by the project's own cases rather than by names, and
+  changes nothing until the owner says so. Tried on read-only copies of four real projects: no
+  call came out weaker, and between one and two calls in each were left for the owner to decide.
 
 ## Bringing a project onto the plugin
 
 The rules in the presets came from projects that each carry their own copy of `guard.js`, and those
-copies have drifted apart. Once agent-guard has what a project needs, that project moves onto the
-plugin, one project at a time:
+copies have drifted apart. They move once the whole program and its tests are written, and not
+before, one project at a time; `/agent-guard:migrate` does the sorting:
 
 1. Install the plugin for the project.
 2. Sort its rules. One a preset already holds goes, in favour of `extends`. One the project
@@ -297,6 +278,28 @@ plugin, one project at a time:
 The rules format, the preset names and the rule ids are frozen; a change after this is a major
 version. Needs: the schema, the changelog, a migration note for every rename since 0.1, and a
 few weeks of the presets running on real projects without a rule being reworded.
+
+## After 1.0
+
+None of these changes the format, so they can wait until it is frozen and in use.
+
+- **Parser trial.** On a branch, vendor a pure-JS bash parser (unbash is the first candidate) and
+  match shell rules against each simple command instead of the raw line. A command that cannot be
+  parsed asks rather than passes. It is adopted only if all of these hold: every preset case still
+  passes, the false positives it was meant to remove are gone, no rule is `SLOW`, it adds at most
+  15 ms to a guarded call (today Node starts in 44 ms and the guard adds about 10), the licence is
+  MIT-compatible (unbash: ISC) and the vendored code is under 200 KB. Before writing it, read how
+  [cc-safety-net](https://github.com/kenryu42/cc-safety-net) (MIT, Node, no dependencies) looks
+  inside `bash -c` and `python -c`. PowerShell keeps its regexes either way; no parser for it runs
+  in Node.
+- **Rules cost time as they grow.** Every Bash call compiles every shell rule's regex in a fresh
+  process. Measured 2026-12-20 on a loaded machine (Node alone took 88 ms): matching one Bash call
+  under `strict` went from 26 ms at a954816 to 49 ms with the 0.4 rules. An optional `requires`
+  field, literal strings one of which must be in the command before the regex is compiled at all,
+  would skip most of them. The generator writes it for the long rules, and `check.js` proves every
+  case still fires with it; a `requires` that misses an alternative of its regex is a dead rule.
+- **The list of skills at session start and the `lean` add-on** (0.5): each has to show its worth on
+  the bench first.
 
 ## When someone needs it
 

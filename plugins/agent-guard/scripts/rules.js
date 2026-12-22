@@ -7,6 +7,7 @@
 // three months no two of them were the same.
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const PRESETS_DIR = path.join(__dirname, '..', 'presets');
@@ -166,6 +167,26 @@ function regex(source) {
   return compiled.get(source);
 }
 
+// Where the hook process runs, which is where the agent's commands start: Windows, a Linux inside WSL,
+// or any other system (macOS counts as linux here). Found out on every call and never configured, so
+// nobody has to keep it right. A project on a WSL share, opened by Claude Code on Windows, is windows.
+// AGENT_GUARD_ENV is how check.js asks for another one.
+const ENVIRONMENTS = ['windows', 'wsl', 'linux'];
+function environment(env = process.env) {
+  if (ENVIRONMENTS.includes(env.AGENT_GUARD_ENV)) return env.AGENT_GUARD_ENV;
+  if (process.platform === 'win32') return 'windows';
+  return process.platform === 'linux' && (env.WSL_DISTRO_NAME || env.WSL_INTEROP || /microsoft/i.test(os.release())) ? 'wsl' : 'linux';
+}
+
+// The environments a rule is for: all of them unless its `env` names some.
+function envsOf(rule) {
+  if (rule.env === undefined) return ENVIRONMENTS;
+  const list = [].concat(rule.env);
+  const odd = list.find((name) => !ENVIRONMENTS.includes(name));
+  if (odd !== undefined || !list.length) throw new Error(`"env" is ${JSON.stringify(rule.env)}; use ${ENVIRONMENTS.join(', ')}`);
+  return list;
+}
+
 // Tools that do another tool's job under other field names. A command run through Monitor is a
 // shell command, and a notebook cell is an edit to a file, so every rule written for Bash or Edit
 // holds for them without each rule having to name them. A rule may still name them itself.
@@ -201,10 +222,12 @@ function matchRules(rules, payload, projectDir, need = null) {
   const command = String(input.command || '');
   const body = JSON.stringify(input);
 
+  const here = environment();
   const hits = [];
   const broken = [];
   for (const rule of rules) {
     try {
+      if (!envsOf(rule).includes(here)) continue;
       if (!toolsOf(rule).some((t) => names.includes(t))) continue;
       const tests = [
         [rule.path, () => filePath.includes(rule.path)],
@@ -240,11 +263,27 @@ function modeOf(config) {
   return { mode: 'enforce', problem: `"mode" is ${JSON.stringify(config.mode)}, not "enforce" or "observe", so every rule is enforced` };
 }
 
+// Cases can stay ASCII: a marker stands for a character a rule looks for, so a rule against
+// Cyrillic or the em dash can be tested from a file that contains neither.
+const MARKERS = {
+  '{{cyrillic}}': '\u043f\u043b\u0430\u043d',
+  '{{em-dash}}': '\u2014',
+  '{{hebrew}}': '\u05e9\u05dc\u05d5\u05dd',
+};
+function unmark(raw) {
+  return raw.replace(/\{\{(?:[a-z-]+|U\+[0-9A-Fa-f]{4,6})\}\}/g, (m) =>
+    MARKERS[m] || (m.startsWith('{{U+') ? String.fromCodePoint(parseInt(m.slice(4, -2), 16)) : m)
+  );
+}
+
 module.exports = {
   ACTIONS,
+  ENVIRONMENTS,
   MODES,
   PRESETS_DIR,
   actionOf,
+  environment,
+  envsOf,
   findConfig,
   listPresets,
   loadPreset,
@@ -252,4 +291,5 @@ module.exports = {
   modeOf,
   resolve,
   toolsOf,
+  unmark,
 };

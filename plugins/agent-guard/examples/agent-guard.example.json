@@ -1,4 +1,5 @@
 {
+  "$schema": "https://raw.githubusercontent.com/Zoyberlo/agent-guard/main/plugins/agent-guard/agent-guard.schema.json",
   "extends": "baseline",
   "actions": {
     "clean-untracked": "warn"

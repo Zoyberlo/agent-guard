@@ -187,6 +187,9 @@ async function generator(root, scratch) {
   }
   const committed = has(root, PRESETS) ? fs.readdirSync(path.join(root, PRESETS)).filter((f) => f.endsWith('.json')) : [];
   const differ = [];
+  // The schema is written beside the presets folder, since 0.6.0.
+  const schema = 'agent-guard.schema.json';
+  if (has(root, `${PLUGIN}/${schema}`) && lf(read(root, `${PLUGIN}/${schema}`)) !== lf(fs.readFileSync(path.join(scratch, schema), 'utf8'))) differ.push(`${schema}: differs`);
   for (const f of new Set([...written, ...committed])) {
     const a = has(root, `${PRESETS}/${f}`) ? lf(read(root, `${PRESETS}/${f}`)) : null;
     const b = fs.existsSync(path.join(out, f)) ? lf(fs.readFileSync(path.join(out, f), 'utf8')) : null;

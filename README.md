@@ -177,7 +177,9 @@ plugins/agent-guard/
   scripts/guard.js                 the engine, project-agnostic; also checks a skill's shell commands
   scripts/skills.js                notes which skills a session has loaded, for `requiresSkill`
   scripts/doctor.js                says whether the guard is running in a project, and why not
-  skills/doctor/                   the same as a command: /agent-guard:doctor
+  scripts/init.js, migrate.js      start a rules file, or move a project's own rules onto the presets
+  skills/                          these as commands: /agent-guard:doctor, :init, :migrate
+  agent-guard.schema.json          the rules file, for editors
   scripts/config.js                refuses a settings reload that turns the guard off
   scripts/stop.js                  the Stop hook: text re-check and the project's gate
   scripts/rules.js                 resolves presets and matches rules; shared by all three
@@ -186,7 +188,7 @@ plugins/agent-guard/
   presets/                         levels of strictness and add-ons, each with its cases
   examples/                        a starting rules file, and cases for it
   THIRD-PARTY-NOTICES.md           the licence of the secret formats taken from gitleaks
-tools/gen-presets.js               writes presets/ from readable sources; CI fails if they differ
+tools/gen-presets.js               writes presets/ and the schema from readable sources; CI fails if they differ
 tools/check-version.js             checks a release from a clean copy of its commit, or against an older one
 bench/                             measures what a rule or add-on does to cost and solve rate
 docs/install.md                    installing it, for someone who never installed a plugin
