@@ -260,10 +260,12 @@ while the bill goes up. Only the bench decides.
   The os-split note proposed overlay files per environment (`standard.windows.json`); one
   mechanism, the `env` field, does the same with less machinery. Overlay files stay an option if
   `check.js --env` and the README's per-environment table do not make the three sets clear enough.
-- **`doctor`.** A command that answers "is the guard live here?": the plugin enabled in this
-  installation, no `disableAllHooks` in any settings scope, the hooks registered, Node new enough.
-  The failure it exists for is the same as `check.js`'s: a guard that is not running looks exactly
-  like a guard with nothing to say.
+- [x] **`doctor`.** `/agent-guard:doctor` answers "is the guard live here?": the plugin installed and
+  on for this project, no `disableAllHooks` in force, the hooks in place, Node new enough, rules to
+  enforce, and no second guard from before the plugin. The failure it exists for is the same as
+  `check.js`'s: a guard that is not running looks exactly like a guard with nothing to say. Settings
+  can only suggest that hooks run, so in a session it asks for proof: its own command goes through
+  the guard, which leaves a stamp when it sees it.
 - **A JSON schema for `agent-guard.json`**, so an editor flags a mistyped field before the guard
   quietly ignores it.
 - **`init` and `migrate`.** `init` writes a first `agent-guard.json` for a project from a level and

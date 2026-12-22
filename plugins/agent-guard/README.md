@@ -181,6 +181,25 @@ Add both files the plugin writes to `.gitignore`:
 .claude/agent-guard.state.json
 ```
 
+## Checking that the guard is running
+
+A guard that is not running looks exactly like a guard with nothing to say. Type this in a session:
+
+```
+/agent-guard:doctor
+```
+
+It is proof, not a guess: the command itself goes through the guard, which leaves a stamp when it
+sees it, so the doctor knows whether the hooks ran in this very session. Then it says what stands in
+the way: the plugin not installed for this project or turned off, `disableAllHooks`, hooks reserved
+for the organization, Node older than 20, a broken install, no rules file or one that cannot be
+read, observe mode, a guard of the project's own running beside this one. It changes nothing, and
+the model cannot start it by itself, so it costs no context until you type it.
+
+From a terminal, `node scripts/doctor.js --project /path/to/repo` reads the files alone and exits 1
+when they would keep the guard from running. It cannot see managed settings that come from the
+registry, a configuration profile or the server.
+
 ## Checking that the rules are alive
 
 A rule whose path was mistyped, or whose directory has since been renamed,
@@ -383,7 +402,7 @@ cannot disarm everything in silence.
 node scripts/selftest.js
 ```
 
-91 cases covering both path conventions, tool scoping (`Monitor` and `NotebookEdit` included), a skill's shell commands, settings reloads and the owner told of a refused one, rules that wait for a skill, observe mode, the three actions and which one wins, the
+102 cases covering both path conventions, tool scoping (`Monitor` and `NotebookEdit` included), a skill's shell commands, settings reloads and the owner told of a refused one, rules that wait for a skill, what the doctor makes of a broken setup, observe mode, the three actions and which one wins, the
 log, the escape hatch, every fail-open path, how presets resolve (order, replacement, `actions`,
 diamonds and cycles), the Stop hook's text re-check and gate, and `check.js` catching a slow
 pattern. Run it after touching the engine.

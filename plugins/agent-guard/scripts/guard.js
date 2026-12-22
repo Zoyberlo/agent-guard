@@ -15,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const { actionOf, findConfig, matchRules, modeOf, resolve } = require('./rules');
 const { forCall } = require('./skills');
+const { stamp } = require('./doctor');
 
 const projectDir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 
@@ -42,6 +43,9 @@ function main() {
   } catch {
     return;
   }
+
+  // The doctor asks whether the hooks run, rules or no rules.
+  stamp((payload.tool_input || {}).command, payload.session_id);
 
   // AGENT_GUARD_RULES names a file directly, which is how check.js can test a rules set that is
   // not installed anywhere — without it, `check.js --rules` would analyse one file while the

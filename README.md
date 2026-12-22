@@ -176,6 +176,8 @@ plugins/agent-guard/
   hooks/hooks.json                 registers the hooks: PreToolUse, skill loading, ConfigChange, Stop
   scripts/guard.js                 the engine, project-agnostic; also checks a skill's shell commands
   scripts/skills.js                notes which skills a session has loaded, for `requiresSkill`
+  scripts/doctor.js                says whether the guard is running in a project, and why not
+  skills/doctor/                   the same as a command: /agent-guard:doctor
   scripts/config.js                refuses a settings reload that turns the guard off
   scripts/stop.js                  the Stop hook: text re-check and the project's gate
   scripts/rules.js                 resolves presets and matches rules; shared by all three

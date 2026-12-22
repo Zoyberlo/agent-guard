@@ -126,9 +126,16 @@ guard off or into observe mode.
 
 ## 7. When it does not seem to work
 
+Type `/agent-guard:doctor` in a session. It says whether the guard runs in this project, and what to
+do when it does not. No such command? Then the plugin is not on here, which is the answer:
+`claude plugin list` shows whether it is installed and enabled.
+
+To look by hand:
+
 - **Is the plugin there and enabled?** `claude plugin list`, or the Installed tab of `/plugin`.
-- **Are its hooks loaded?** `/hooks` lists every hook by where it comes from; agent-guard's
-  `PreToolUse` and `Stop` hooks show as from a plugin
+- **Are its hooks loaded?** `/hooks` lists every hook by where it comes from. Six show as from
+  agent-guard: `PreToolUse`, `PostToolUse`, `UserPromptExpansion`, `PreSkillShellCommand`,
+  `ConfigChange` and `Stop`
   ([hooks guide](https://code.claude.com/docs/en/hooks-guide)).
 - **Did it run?** Start Claude Code with `claude --debug`, or run `/debug` in a session (the desktop
   app included); the debug log shows each hook and its exit code.

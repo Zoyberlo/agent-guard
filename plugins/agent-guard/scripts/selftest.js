@@ -767,6 +767,109 @@ check('skill: both ways of loading are hooked up', () => {
   return runs('PostToolUse') && hooks.PostToolUse[0].matcher === 'Skill' && runs('UserPromptExpansion');
 });
 
+// --- the doctor: is the guard live here ---------------------------------------------------------
+
+const { diagnose, stamp, takeStamp } = require('./doctor');
+const ID = 'agent-guard@zoyberlo-plugins';
+const VERSION = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '.claude-plugin', 'plugin.json'), 'utf8')).version;
+
+// A machine with the plugin installed and on, and a project with rules; `change` breaks one thing.
+function machine({ user = {}, project, local, managed, installed = [{ scope: 'user', version: VERSION, installPath: path.join(__dirname, '..') }], config = { extends: 'baseline' }, ...options }) {
+  const dir = makeProject(config);
+  const userDir = path.join(dir, 'home');
+  const managedDir = path.join(dir, 'managed');
+  const put = (file, body) => {
+    if (body === undefined) return;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, typeof body === 'string' ? body : JSON.stringify(body));
+  };
+  put(path.join(userDir, 'settings.json'), user);
+  put(path.join(dir, '.claude', 'settings.json'), project);
+  put(path.join(dir, '.claude', 'settings.local.json'), local);
+  put(path.join(managedDir, 'managed-settings.json'), managed);
+  if (installed) put(path.join(userDir, 'plugins', 'installed_plugins.json'), { version: 2, plugins: { [ID]: installed.map((i) => (i.projectPath === '.' ? { ...i, projectPath: dir } : i)) } });
+  try {
+    const r = diagnose({ projectDir: dir, userDir, managed: managedDir, env: {}, ...options });
+    return { ...r, said: (level, words) => r.lines.some((l) => l.level === level && l.text.includes(words)) };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+check('doctor: installed, on, with rules: nothing stops it, and only a session proves it', () => {
+  const files = machine({ user: { enabledPlugins: { [ID]: true } } });
+  const live = machine({ live: { at: 1 } });
+  return files.runs && files.speaks && files.verdict.includes('/agent-guard:doctor') &&
+    live.verdict === 'The guard is live here.' && !live.lines.some((l) => l.level === 'fail');
+});
+
+check('doctor: not installed, or installed for another project', () => {
+  const none = machine({ installed: null });
+  const other = machine({ installed: [{ scope: 'project', version: VERSION, installPath: path.join(__dirname, '..'), projectPath: '/somewhere/else' }] });
+  const here = machine({ installed: [{ scope: 'project', version: VERSION, installPath: path.join(__dirname, '..'), projectPath: '.' }] });
+  return !none.runs && none.said('fail', 'not installed') && !other.runs && here.runs;
+});
+
+check('doctor: turned off, and the highest file that mentions the plugin decides', () => {
+  const off = machine({ user: { enabledPlugins: { [ID]: false } } });
+  const back = machine({ user: { enabledPlugins: { [ID]: false } }, local: { enabledPlugins: { [ID]: true } } });
+  return !off.runs && off.said('fail', 'turned off') && back.runs;
+});
+
+check('doctor: disableAllHooks stops it, unless a higher file takes it back', () => {
+  const off = machine({ user: { disableAllHooks: true } });
+  const back = machine({ user: { disableAllHooks: true }, project: { disableAllHooks: false } });
+  return !off.runs && off.said('fail', 'disableAllHooks') && back.runs;
+});
+
+check('doctor: only the organization\'s hooks, unless it turned this plugin on itself', () =>
+  !machine({ managed: { allowManagedHooksOnly: true } }).runs &&
+  machine({ managed: { allowManagedHooksOnly: true, enabledPlugins: { [ID]: true } } }).runs);
+
+check('doctor: an old Node, a broken install, an old version', () => {
+  const node = machine({ node: '18.20.0' });
+  const broken = machine({ installed: [{ scope: 'user', version: VERSION, installPath: '/gone' }] });
+  const old = machine({ installed: [{ scope: 'user', version: '0.1.0', installPath: path.join(__dirname, '..') }] });
+  return !node.runs && !broken.runs && broken.said('fail', 'has no hooks') && old.runs && old.said('warn', 'Version 0.1.0 is installed');
+});
+
+check('doctor: hooks that ran settle it, whatever the files say; hooks that did not, too', () => {
+  const ran = machine({ installed: null, live: { at: 1 } });
+  const silent = machine({ live: null });
+  return ran.runs && ran.said('warn', 'all the same') && !silent.runs && silent.said('fail', 'Nothing on disk explains it');
+});
+
+check('doctor: a guard that runs with nothing to say is not called live', () => {
+  const none = machine({ config: null, live: { at: 1 } });
+  const typo = machine({ config: '{ "rules": [', live: { at: 1 } });
+  const bypass = machine({ env: { AGENT_GUARD_OFF: '1' }, live: { at: 1 } });
+  const observe = machine({ config: { extends: 'baseline', mode: 'observe' }, live: { at: 1 } });
+  return [none, typo, bypass].every((r) => r.runs && !r.speaks && r.verdict.includes('no rule to enforce')) && observe.said('warn', 'Observe mode');
+});
+
+check('doctor: the strictest level lets the doctor run from where a plugin is installed', () => {
+  const command = 'node "/home/me/.claude/plugins/cache/zoyberlo-plugins/agent-guard/0.6.0/scripts/doctor.js" --session "x" || true';
+  const r = run({ tool_name: 'Bash', tool_input: { command } }, { config: { extends: 'strict' } });
+  return r.code === 0 && !r.context && !r.out.permissionDecision;
+});
+
+check('doctor: a project\'s own copy of the guard is pointed out', () => {
+  const hooks = { PreToolUse: [{ matcher: 'Edit', hooks: [{ type: 'command', command: 'node .claude/guard.js' }] }] };
+  return machine({ project: { hooks } }).said('warn', 'Both check every call') && machine({ project: { hooks }, installed: null }).said('warn', 'That one may be working');
+});
+
+check('doctor: the guard stamps the doctor\'s own command, rules or no rules, and nothing else', () => {
+  const session_id = `selftest-doctor-${process.pid}`;
+  const asked = 'node "/x/agent-guard/scripts/doctor.js" --session x';
+  run({ session_id, tool_name: 'Bash', tool_input: { command: 'ls' } }, { config: null });
+  const nothing = takeStamp(session_id);
+  run({ session_id, tool_name: 'Bash', tool_input: { command: asked } }, { config: null });
+  const elsewhere = takeStamp(`${session_id}-other`);
+  const seen = takeStamp(session_id);
+  stamp('node "C:' + BS + 'x' + BS + 'scripts' + BS + 'doctor.js"', session_id);
+  return nothing === null && elsewhere === null && seen && takeStamp(session_id, Date.now() + 120000) === null && takeStamp(session_id) === null;
+});
+
 // --- check.js: a rule that never answers is caught before it ships -----------------------------
 
 const CHECK = path.join(__dirname, 'check.js');

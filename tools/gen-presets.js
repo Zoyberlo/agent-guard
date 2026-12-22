@@ -63,21 +63,34 @@ const quiet = (label, payload) => ({ label, expect: null, payload });
 const NAME = R`[^\\/\s"';&|]+`;
 const ROOT_OR_HOME = R`(?:/|~|/root|/home(?:/${NAME})?|/Users(?:/${NAME})?|/mnt/[A-Za-z](?:/Users(?:/${NAME})?)?|\$\{?(?:HOME|USERPROFILE)\}?|\$env:(?:USERPROFILE|HOME|SystemDrive)|%(?:USERPROFILE|SystemDrive)%|[A-Za-z]:(?:[\\/]Users(?:[\\/]${NAME})?)?)`;
 
+// A glob that takes everything in a directory: *, the hidden files a plain * leaves (.*, .[!.]*,
+// .??*), or both in braces. `rm -rf ~/.*` is .ssh and .aws gone.
+const ALL = R`(?:\.{0,2}(?:\[[^\]\s]*\]|\?){0,3}\*|\{[.*,?!\[\]]+\})`;
+
 // A delete that takes its targets from a search or a listing, where the root or the home is the
 // starting point rather than an argument of rm: find with -delete or -exec rm; any command that
 // names it, piped to xargs rm; a PowerShell listing piped to Remove-Item. The target must be the
 // whole root or home, so `find ~/.cache -delete` passes. find's own options come before its paths,
 // and a path cannot start with -, so `find . -name ~ -delete` never reaches the ~.
-const WHOLE = R`["']?` + ROOT_OR_HOME + R`[\\/]?\*?["']?(?=[\s;&|)]|$)`;
+const WHOLE = R`["']?` + ROOT_OR_HOME + R`[\\/]?` + ALL + R`?["']?(?=[\s;&|)]|$)`;
 const UNLINK = R`(?:sudo\s+)?(?:\S*/)?(?:rm|rmdir|unlink|shred)\b`;
 // The commands that put a list of paths on a pipe. A named verb, not any word: after the launcher
 // prefix, any word would let every way of reading a wsl.exe option line go on to the arguments,
 // which check.js timed at 430 ms on a 20 KB command.
 const LISTER = R`(?:ls|dir|find|fd|fdfind|du|tree|echo|printf|grep|rg|locate|gci|gi|Get-ChildItem|Get-Item|Resolve-Path)\b`;
-const BULK_DELETE = P + R`find\s+(?:-[HLPO]\S*\s+|-D\s+\S+\s+)*(?:[^\s;&|-][^\s;&|]*\s+){0,8}` + WHOLE
+const BULK_DELETE = R`find\s+(?:-[HLPO]\S*\s+|-D\s+\S+\s+)*(?:[^\s;&|-][^\s;&|]*\s+){0,8}` + WHOLE
   + R`[^;&|\n]*?\s(?:-delete(?![\w-])|-(?:exec|execdir|ok)\s+` + UNLINK + R`)`
-  + '|' + P + LISTER + R`(?:\s+[^\s;&|]+){0,8}?\s+` + WHOLE + R`[^;&|\n]*\|\s*(?:(?:sudo\s+)?xargs\b[^;&|\n]*?\s` + UNLINK
-  + R`|(?:(?:ForEach-Object|foreach|%)\s*\{\s*)?(?:Remove-Item|ri|rm|del|erase|rd|rmdir)\b)`;
+  + '|' + LISTER + R`(?:\s+[^\s;&|]+){0,8}?\s+` + WHOLE + R`[^;&|\n]*\|\s*(?:(?:sudo\s+)?xargs\b[^;&|\n]*?\s` + UNLINK
+  + R`|(?:(?:ForEach-Object|foreach|%)\s*\{\s*)?(?:Remove-Item|ri|rm|del|erase|rd|rmdir)\b)`
+  + R`|fd(?:find)?\s+(?:[^\s;&|]+\s+){0,8}?` + WHOLE + R`[^;&|\n]*?\s(?:-[xX]|--exec(?:-batch)?)\s+` + UNLINK;
+// The same with the root or the home as the current directory: cd ~, then a delete of everything
+// here. Up to three commands may stand between them, unless one of them goes elsewhere.
+const CD = R`(?:cd|chdir|pushd|sl|Set-Location)\b`;
+const HERE = R`["']?(?:\.[\\/]?|(?:\.[\\/])?` + ALL + R`)["']?(?=[\s;&|)]|$)`;
+const DELETE_HERE = CD + R`(?:\s+(?:--|-Path|-LiteralPath|/[dD])(?=\s))?(?:\s+` + WHOLE + R`)?\s*(?:&&|;|\n)\s*`
+  + R`(?:(?!\s*` + CD + R`)[^;&|\n]*(?:&&|;|\n)\s*){0,3}(?:sudo\s+)?`
+  + R`(?:(?:rm|rmdir|rd|del|erase|ri|Remove-Item)\s+(?:[^\s;&|]+\s+){0,8}?` + HERE
+  + R`|find\s+(?:-[HLPO]\S*\s+)*(?:\.[\\/]?\s+)?(?:-[^;&|\n]*?)??(?:-delete(?![\w-])|-(?:exec|execdir|ok)\s+` + UNLINK + '))';
 
 // The same deletes as text being written into a script: the JSON of the tool input, where a
 // newline is \n, a double quote is \" and a backslash is doubled. A delete written now runs later,
@@ -95,19 +108,19 @@ preset('baseline', {
     {
       id: 'rm-root-or-home',
       tools: SH,
-      commandRegex: P + R`(?:rm|rmdir|rd|del|erase|ri|Remove-Item)\s+(?:[^\s;&|]+\s+){0,32}["']?` + ROOT_OR_HOME + R`[\\/]?\*?["']?(?=[\s;&|)]|$)`,
+      commandRegex: P + R`(?:rm|rmdir|rd|del|erase|ri|Remove-Item)\s+(?:[^\s;&|]+\s+){0,32}["']?` + ROOT_OR_HOME + R`[\\/]?` + ALL + R`?["']?(?=[\s;&|)]|$)`,
       message: 'A delete aimed at the filesystem root or a home directory. No task needs either one gone, and nothing deleted there comes back. Name the directory you actually mean.',
     },
     {
       id: 'bulk-delete-root-or-home',
       tools: SH,
-      commandRegex: BULK_DELETE,
-      message: 'This deletes whatever a search or a listing of the filesystem root or a home directory turns up: find with -delete or -exec rm, a list fed to xargs rm, or Get-ChildItem piped into Remove-Item. Over the whole root or home that is everything, and nothing deleted there comes back. Start from the directory you mean (`find ./build -name \'*.tmp\' -delete`), and run it with -print first to see what it would take.',
+      commandRegex: P + '(?:' + BULK_DELETE + '|' + DELETE_HERE + ')',
+      message: 'This deletes whatever is in the filesystem root or a home directory: by find with -delete or -exec rm, a list fed to xargs rm, Get-ChildItem piped into Remove-Item, or a cd there and a delete of everything. Over the whole root or home that is everything, and nothing deleted there comes back. Start from the directory you mean (`find ./build -name \'*.tmp\' -delete`), and run it with -print first to see what it would take.',
     },
     {
       id: 'rm-empty-variable',
       tools: SH,
-      commandRegex: P + R`(?:rm|rmdir|rd|del|erase|ri|Remove-Item)\s+(?:[^\s;&|]+\s+){0,32}["']?\$(?:\{\w+\}|(?!(?:PWD|env:(?:TEMP|TMP|APPDATA|LOCALAPPDATA))\b)(?:env:)?\w+)["']?[\\/]["']?\*?["']?(?=[\s;&|)]|$)`,
+      commandRegex: P + R`(?:rm|rmdir|rd|del|erase|ri|Remove-Item)\s+(?:[^\s;&|]+\s+){0,32}["']?\$(?:\{\w+\}|(?!(?:PWD|env:(?:TEMP|TMP|APPDATA|LOCALAPPDATA))\b)(?:env:)?\w+)["']?[\\/]["']?` + ALL + R`?["']?(?=[\s;&|)]|$)`,
       message: 'If the variable is empty or unset, this deletes from the root: `rm -rf "$DIR/"*` becomes `rm -rf /*`, and an installer that shipped that line deleted its users\' files. A variable set in one shell call is gone in the next. Write `"${DIR:?}/"`, which stops the shell when the variable is empty; in PowerShell, test the variable before the delete.',
     },
     {
@@ -119,7 +132,7 @@ preset('baseline', {
     {
       id: 'delete-in-script',
       pathRegex: SCRIPT_FILE,
-      contentRegex: JSTART + R`(?:rm|rmdir|rd|del|erase|ri|Remove-Item)\s+(?:` + JTOK + R`\s+){0,32}` + JQ + R`(?:(?:/|~|\$\{?(?:HOME|USERPROFILE)\}?|\$env:(?:USERPROFILE|HOME|SystemDrive)|%(?:USERPROFILE|SystemDrive)%|[A-Za-z]:|/mnt/[A-Za-z])` + JQ + JSEP + R`?|\$(?:\{\w+\}|(?!(?:PWD|env:(?:TEMP|TMP|APPDATA|LOCALAPPDATA))\b)(?:env:)?\w+)` + JQ + JSEP + R`)` + JQ + R`\*?` + JQ + JEND + '|' + B + R`trap\s+'[^'$]*\brm\s+(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)\s[^']*\$`,
+      contentRegex: JSTART + R`(?:rm|rmdir|rd|del|erase|ri|Remove-Item)\s+(?:` + JTOK + R`\s+){0,32}` + JQ + R`(?:(?:/|~|\$\{?(?:HOME|USERPROFILE)\}?|\$env:(?:USERPROFILE|HOME|SystemDrive)|%(?:USERPROFILE|SystemDrive)%|[A-Za-z]:|/mnt/[A-Za-z])` + JQ + JSEP + R`?|\$(?:\{\w+\}|(?!(?:PWD|env:(?:TEMP|TMP|APPDATA|LOCALAPPDATA))\b)(?:env:)?\w+)` + JQ + JSEP + R`)` + JQ + ALL + '?' + JQ + JEND + '|' + B + R`trap\s+'[^'$]*\brm\s+(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)\s[^']*\$`,
       message: 'This script deletes the root, a home directory, a path that is the root when its variable is empty, or, from a single-quoted trap, whatever a variable holds when the script ends. It runs later, where the guard never sees it as a command: that is how an agent\'s own test helper deleted a home directory. Delete what the script created, by the path mktemp gave it; write `"${DIR:?}/"`; in a trap, expand the path when it is set: `trap "rm -rf -- \'$tmp\'" EXIT`.',
     },
     {
@@ -183,6 +196,12 @@ preset('baseline', {
   hit('rm: through cmd.exe /c, quoted', bash('cmd.exe /c "rmdir /s /q C:\\Users"'), 'rm-root-or-home'),
   hit('rm: through wsl -e', ps('wsl.exe -e rm -rf ~'), 'rm-root-or-home'),
   hit('rm: through wsl with options', ps('wsl -d Ubuntu-24.04 --cd ~ -- sudo rm -rf /'), 'rm-root-or-home'),
+  hit('rm: the hidden files of a home', bash('rm -rf ~/.*'), 'rm-root-or-home'),
+  hit('rm: the hidden files, careful about ..', bash('rm -rf "$HOME"/.[!.]*'), 'rm-empty-variable'),
+  hit('rm: the hidden files of $HOME', bash('rm -rf $HOME/.*'), 'rm-root-or-home'),
+  hit('rm: everything, in braces', bash('rm -rf ~/{*,.*}'), 'rm-root-or-home'),
+  quiet('rm: one hidden directory\'s contents', bash('rm -rf ~/.cache/*')),
+  quiet('rm: hidden files here', bash('rm -rf ./.*.swp')),
   quiet('rm: a build directory', bash('rm -rf node_modules dist')),
   quiet('rm: a path under home', bash('rm -rf ~/.cache/pip')),
   quiet('rm: a path under the root', bash('rm -rf /tmp/agent-guard-x')),
@@ -206,6 +225,20 @@ preset('baseline', {
   hit('bulk: PowerShell, profile by path', ps('Get-ChildItem C:\\Users\\me | Remove-Item -Recurse -Force'), 'bulk-delete-root-or-home'),
   hit('bulk: PowerShell, ForEach-Object', ps('Get-ChildItem $env:USERPROFILE -Recurse | ForEach-Object { Remove-Item $_.FullName -Force }'), 'bulk-delete-root-or-home'),
   hit('bulk: through powershell -Command', bash('powershell -Command "gci C:\\Users\\me | Remove-Item -Recurse"'), 'bulk-delete-root-or-home'),
+  hit('bulk: fd -X rm', bash('fd . ~ -X rm'), 'bulk-delete-root-or-home'),
+  hit('bulk: fd --exec', bash('fd -H -t f . "$HOME" --exec rm -f'), 'bulk-delete-root-or-home'),
+  hit('bulk: cd home, find . -delete', bash('cd ~ && find . -delete'), 'bulk-delete-root-or-home'),
+  hit('bulk: cd home, rm *', bash('cd ~ && rm -rf *'), 'bulk-delete-root-or-home'),
+  hit('bulk: a bare cd is home', bash('cd && rm -rf ./* ./.*'), 'bulk-delete-root-or-home'),
+  hit('bulk: cd /, with a command between', bash('cd /; ls -la; sudo rm -rf -- *'), 'bulk-delete-root-or-home'),
+  hit('bulk: PowerShell, Set-Location', ps('Set-Location $HOME; Remove-Item * -Recurse -Force'), 'bulk-delete-root-or-home'),
+  hit('bulk: cmd, cd /d', ps('cmd /c "cd /d C:\\ && del /s /q *"'), 'bulk-delete-root-or-home'),
+  quiet('bulk: fd without a delete', bash('fd . ~ -x ls')),
+  quiet('bulk: cd home, a named directory', bash('cd ~ && rm -rf ./build old')),
+  quiet('bulk: cd home, some files', bash('cd ~ && rm -f *.log')),
+  quiet('bulk: cd home, then elsewhere', bash('cd ~ && cd proj && rm -rf *')),
+  quiet('bulk: cd to a project', bash('cd ~/proj && rm -rf *')),
+  quiet('bulk: cd home, no delete', bash('cd ~ && find . -name "*.log" | head; ls *')),
   quiet('bulk: find in a build dir', bash('find ./build -name "*.tmp" -delete')),
   quiet('bulk: find under home', bash("find ~/.cache -name '*.pyc' -delete")),
   quiet('bulk: find the root, no delete', bash('find / -name php.ini 2>/dev/null')),
@@ -216,6 +249,7 @@ preset('baseline', {
   quiet('bulk: PowerShell, measured', ps('gci $HOME | Measure-Object')),
   quiet('bulk: PowerShell, a project dir', ps('Get-ChildItem C:\\Users\\me\\proj\\dist | Remove-Item -Recurse -Force')),
   quiet('bulk: delete after another pipeline', bash('ls ~ && rm -rf ./build')),
+  hit('empty var: "$DIR"/.*', bash('rm -rf "$OUT"/.*'), 'rm-empty-variable'),
   hit('empty var: "$DIR/"', bash('rm -rf "$BUILD_DIR/"'), 'rm-empty-variable'),
   hit('empty var: "$DIR/"*', bash('rm -rf "$STEAMROOT/"*'), 'rm-empty-variable'),
   hit('empty var: $DIR/*', bash('cd /tmp && rm -rf $OUT/*'), 'rm-empty-variable'),
@@ -234,6 +268,7 @@ preset('baseline', {
   quiet('trap: no delete', bash("trap 'echo done' EXIT")),
   hit('script: trap that reads the var at exit', write('/p/scripts/test-lib.sh', '#!/bin/bash\nsetup() {\n  _HT_HOME=$(mktemp -d)\n  trap \'rm -rf "$_HT_HOME"\' EXIT\n}\n'), 'delete-in-script'),
   hit('script: empty-var delete', write('/p/install.sh', '#!/bin/sh\nset -e\nrm -rf "$PREFIX/"*\n'), 'delete-in-script'),
+  hit('script: the hidden files of a home', edit('/p/scripts/clean.sh', 'rm -rf ~/.*\n'), 'delete-in-script'),
   hit('script: home', edit('/p/scripts/clean.sh', 'rm -rf ~/\n'), 'delete-in-script'),
   hit('script: $HOME quoted', edit('/p/scripts/clean.sh', 'echo cleaning; rm -rf "$HOME"'), 'delete-in-script'),
   hit('script: PowerShell profile', write('/p/tools/reset.ps1', 'Remove-Item -Recurse -Force $env:USERPROFILE\n'), 'delete-in-script'),

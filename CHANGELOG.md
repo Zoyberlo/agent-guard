@@ -4,6 +4,24 @@ What changed in each version of the agent-guard plugin, newest first. Rule ids, 
 preset names are a contract: a change to one is listed here, with what a project has to do about
 it. "Nothing to do" is said when that is the case.
 
+## Unreleased
+
+### Added
+
+- **`/agent-guard:doctor`**, a command that answers whether the guard is running in this project,
+  and if not, why: not installed, turned off, `disableAllHooks`, hooks reserved for the
+  organization, an old Node, a broken install, no rules. In a session it is proof and not a guess:
+  the guard either saw the doctor's own command or did not. It changes nothing. Nothing to do.
+
+### Changed
+
+- `rm-root-or-home`, `rm-empty-variable` and `delete-in-script` also stop a delete of the hidden files
+  alone (`rm -rf ~/.*`, `"$DIR"/.[!.]*`, `~/{*,.*}`): that is `.ssh` and `.aws`, and only the
+  plain `*` was caught.
+- `bulk-delete-root-or-home` also stops `fd . ~ -X rm`, and a `cd` to the root or a home followed by
+  a delete of everything there (`cd ~ && find . -delete`, `cd / && rm -rf *`). A named directory, or
+  another `cd` in between, passes.
+
 ## 0.5.0 (2026-12-22)
 
 ### Added
