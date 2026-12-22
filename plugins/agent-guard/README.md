@@ -132,8 +132,8 @@ Add-ons extend nothing. A project lists them beside a level.
 
 | add-on | rules | for |
 |---|---|---|
-| `english-only` | `no-cyrillic` | Code and agent docs in English. Translation folders are left alone. |
-| `no-em-dash` | `no-em-dash` | No U+2014 in code files. |
+| `english-only` | `no-cyrillic` | Code and agent docs in English. Translation and scratch folders are left alone. |
+| `no-em-dash` | `no-em-dash` | No U+2014 in code files. Scratch folders are left alone. |
 | `plain-commits` | `commit-trailer`, `commit-body`, `commit-subject-case` | One lowercase subject line, no body, no trailer. |
 | `study-only` | `study-only-edit`, `study-only-shell` (ask) | A mode: findings, not fixes. Edits outside the notes ask first. |
 | `skills` | `skill-no-description`, `skill-long-description`; `skill-says-no-when`, `skill-first-person`, `skill-too-long`, `skill-shouts` (warn) | When the agent writes a `SKILL.md`: what gets a skill found and followed, by [Anthropic's guide](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices). To make sure a skill is loaded, see [Rules that wait for a skill](#rules-that-wait-for-a-skill). |

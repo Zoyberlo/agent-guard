@@ -3,7 +3,7 @@
   "rules": [
     {
       "id": "no-cyrillic",
-      "pathRegex": "^(?!.*/(?:node_modules|vendor|dist|build|\\.venv|venv|storage|\\.quasar|\\.next|target)/)(?!.*/(?:i18n|locales?|lang|translations?)/)(?:.*\\.(?:php|go|sql|js|mjs|cjs|ts|tsx|jsx|vue|svelte|css|scss|sass|less|py|rb|rs|java|kt|kts|cs|swift|dart|sh|ps1|bat|json|neon|xml|ya?ml|toml|ini|html?|svg|tmpl|twig)$|.*/(?:AGENTS|CLAUDE)\\.md$|.*/\\.agent/.*\\.md$|.*/\\.claude/.*\\.(?:md|js|json)$)",
+      "pathRegex": "^(?!.*/(?:node_modules|vendor|dist|build|\\.venv|venv|storage|\\.quasar|\\.next|target)/)(?!.*/(?:[Tt]e?mp|scratchpad)/)(?!.*/(?:i18n|locales?|lang|translations?)/)(?:.*\\.(?:php|go|sql|js|mjs|cjs|ts|tsx|jsx|vue|svelte|css|scss|sass|less|py|rb|rs|java|kt|kts|cs|swift|dart|sh|ps1|bat|json|neon|xml|ya?ml|toml|ini|html?|svg|tmpl|twig)$|.*/(?:AGENTS|CLAUDE)\\.md$|.*/\\.agent/.*\\.md$|.*/\\.claude/.*\\.(?:md|js|json)$)",
       "contentRegex": "\"(?:new_string|content)\":\"(?:[^\"\\\\]|\\\\.)*[\\u0400-\\u04FF]",
       "message": "No Cyrillic in code or agent docs: comments, strings, test data and identifiers are English. A comment explains the code; it does not quote the conversation, so translate the owner's words rather than pasting them. That is how Cyrillic got in before. Where code really needs such a character, write an escape (\\u{0441} in PHP double quotes and JS). Only the text being written is checked, so an old line copied into the edit trips this too: fix it while you are there."
     }

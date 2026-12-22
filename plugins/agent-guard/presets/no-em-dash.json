@@ -3,7 +3,7 @@
   "rules": [
     {
       "id": "no-em-dash",
-      "pathRegex": "^(?!.*/(?:node_modules|vendor|dist|build|\\.venv|venv|storage|\\.quasar|\\.next|target)/).*\\.(?:php|go|sql|js|mjs|cjs|ts|tsx|jsx|vue|svelte|css|scss|sass|less|py|rb|rs|java|kt|kts|cs|swift|dart|sh|ps1|bat|neon|xml|ya?ml|toml|ini|html?|svg|tmpl|twig)$",
+      "pathRegex": "^(?!.*/(?:node_modules|vendor|dist|build|\\.venv|venv|storage|\\.quasar|\\.next|target)/)(?!.*/(?:[Tt]e?mp|scratchpad)/).*\\.(?:php|go|sql|js|mjs|cjs|ts|tsx|jsx|vue|svelte|css|scss|sass|less|py|rb|rs|java|kt|kts|cs|swift|dart|sh|ps1|bat|neon|xml|ya?ml|toml|ini|html?|svg|tmpl|twig)$",
       "contentRegex": "\"(?:new_string|content)\":\"(?:[^\"\\\\]|\\\\.)*\\u2014",
       "message": "No em dash (U+2014) in code: in comments and strings use a plain hyphen (\" - \") or a colon. Where the product really prints one, write the escape: \"\\u2014\" in JS, \"\\u{2014}\" in PHP double quotes, &#8212; in HTML. Only the text being written is checked, so an old em dash copied into the edit trips this too."
     }

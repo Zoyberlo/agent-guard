@@ -11,7 +11,7 @@
     {
       "id": "database-wipe",
       "tools": ["Bash", "PowerShell"],
-      "commandRegex": "^(?![\\s\\S]*(?:\\bDB_DATABASE=[\"']?[\\w.-]*test|--database[=\\s][\"']?[\\w.-]*test))[\\s\\S]*?(?:\\bartisan\\s+(?:migrate:(?:fresh|refresh|reset)|db:wipe)\\b|\\bdropdb\\b|\\b(?:DROP|drop)\\s+(?:DATABASE|SCHEMA|database|schema)\\b|\\b(?:rails|rake)\\s+db:(?:drop|reset|schema:load)\\b|\\bprisma\\s+migrate\\s+reset\\b|\\bmanage\\.py\\s+flush\\b|\\bsequelize(?:-cli)?\\s+db:drop\\b|\\bdrizzle-kit\\s+push\\b[^;&|\\n]*\\s--force\\b|--shadow-database-url[=\\s]+[\"']?(?![^\"'\\s]*(?:\\/\\/|@)(?:localhost|127\\.0\\.0\\.1|\\[::1\\]|host\\.docker\\.internal)(?:[:/]|$|[\"'\\s])))",
+      "commandRegex": "^(?![\\s\\S]*(?:\\bDB_DATABASE=[\"']?[\\w.-]*test|--database[=\\s][\"']?[\\w.-]*test))[\\s\\S]*?(?:\\bartisan\\s+(?:migrate:(?:fresh|refresh|reset)|db:wipe)\\b|\\bdropdb\\b(?![^;&|\\n]*\\s[\"']*[\\w.{}$-]*(?<!la|con|pro)test(?:s|ing)?(?![A-Za-z])[\\w.{}$-]*(?![\\w.{}$-])[\"']*\\s*(?:$|[;&|\\n)]|\\d?>))|\\b(?:DROP|drop)\\s+(?:SCHEMA|schema|(?:DATABASE|database)(?!\\s+(?:(?:IF|if)\\s+(?:EXISTS|exists)\\s+)?[\\\\\"'\\[`]*[\\w.{}$-]*(?<!la|con|pro)test(?:s|ing)?(?![A-Za-z])[\\w.{}$-]*(?![\\w.{}$-])(?![\"\\]\\s`]*,)))\\b|\\b(?:rails|rake)\\s+db:(?:drop|reset|schema:load)\\b|\\bprisma\\s+migrate\\s+reset\\b|\\bmanage\\.py\\s+flush\\b|\\bsequelize(?:-cli)?\\s+db:drop\\b|\\bdrizzle-kit\\s+push\\b[^;&|\\n]*\\s--force\\b|--shadow-database-url[=\\s]+[\"']?(?![^\"'\\s]*(?:\\/\\/|@)(?:localhost|127\\.0\\.0\\.1|\\[::1\\]|host\\.docker\\.internal)(?:[:/]|$|[\"'\\s])))",
       "message": "This empties a database, and unless the command names a test database it is the one .env points at: the development data, which can take hours to rebuild. A test run wiped one this way. Name the test database in the command itself, which beats .env: DB_DATABASE=app_test php artisan migrate:fresh. Note that --env=testing alone falls back to .env when there is no .env.testing."
     },
     {
@@ -253,8 +253,8 @@
       "env": "windows",
       "action": "warn",
       "tools": ["Bash"],
-      "commandRegex": "^(?![\\s\\S]*MSYS_NO_PATHCONV=1)[\\s\\S]*?(?:\\b(?:wsl(?:\\.exe)?|adb)\\b[^;&|\\n]*\\s[\"']?/(?:mnt|home|tmp|usr|etc|opt|var|root|srv|sdcard|data|system)(?:/|\\b)|\\.exe[\"']?\\s+(?:[^;&|\\n]*\\s)?/[A-Za-z]{1,2}(?=\\s|$))",
-      "message": "Git Bash rewrites an argument that looks like a POSIX path before a Windows program sees it: /home/me given to wsl.exe becomes C:/Program Files/Git/home/me, and an installer's /S switch became a path, so its window opened on the owner's screen. Prefix the command with MSYS_NO_PATHCONV=1, or pass the path inside the script the program runs."
+      "commandRegex": "^(?![\\s\\S]*MSYS_NO_PATHCONV=1)[\\s\\S]*?(?:\\b(?:wsl(?:\\.exe)?|adb)\\b[\"']?(?:(?:[^\\S\\r\\n]|\\\\\\r?\\n|`\\r?\\n)+(?:\"(?:[^\"\\\\\\n]|\\\\[\\s\\S])*\"|'[^'\\n]*'|\\\\.|[^\\s\"'\\\\;&|])+){0,32}?(?<![<>]\\s*)(?:[^\\S\\r\\n]|\\\\\\r?\\n|`\\r?\\n)+[\"']?/(?:mnt|home|tmp|usr|etc|opt|var|root|srv|sdcard|data|system)(?:/|\\b)|\\.exe[\"']?(?:(?:[^\\S\\r\\n]|\\\\\\r?\\n|`\\r?\\n)+(?:\"(?:[^\"\\\\\\n]|\\\\[\\s\\S])*\"|'[^'\\n]*'|\\\\.|[^\\s\"'\\\\;&|])+){0,32}?(?:[^\\S\\r\\n]|\\\\\\r?\\n|`\\r?\\n)+/[A-Za-z]{1,2}(?=\\s|$))",
+      "message": "Git Bash rewrites an argument that looks like a POSIX path before a Windows program sees it: /home/me given to wsl.exe becomes C:/Program Files/Git/home/me, and an installer's /S switch became a path, so its window opened on the owner's screen. Prefix the command with MSYS_NO_PATHCONV=1, or put the path inside a quoted script, which is left alone: wsl.exe -- bash -lc \"cat /home/me/a\"."
     },
     {
       "id": "analyzer-baseline",

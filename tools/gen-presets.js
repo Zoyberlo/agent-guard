@@ -34,6 +34,9 @@ const WRITTEN = R`"(?:new_string|content)":"(?:[^"\\]|\\.)*`;
 const VENDORED = R`(?!.*/(?:node_modules|vendor|dist|build|\.venv|venv|storage|\.quasar|\.next|target)/)`;
 // A throwaway script in a temp folder is not the project's code.
 const SCRATCH = R`(?!.*/(?:[Tt]e?mp|scratchpad)/)`;
+
+// The name of a test database, whole: app_test, test_app, app_seedtest, app_testing. Not latest or contest.
+const TEST_DB = R`[\w.{}$-]*(?<!la|con|pro)test(?:s|ing)?(?![A-Za-z])[\w.{}$-]*(?![\w.{}$-])`;
 // A path on the WSL share, as Windows spells it; and git doing more there than reading history.
 const SHARE = R`["']?[\\/]{2}wsl(?:\.localhost|\$)[\\/]`;
 const NOT_READING = R`(?!(?:\s+(?:-[Cc]\s*(?:"[^"]*"|'[^']*'|\S+)|--[\w-]+(?:=\S+)?|-[pP]))*\s+(?:log|show|blame|cat-file|rev-parse|rev-list|ls-files|ls-tree|grep|describe|shortlog|merge-base|name-rev|for-each-ref|show-ref|check-ignore|config\s+(?:--\w+\s+)*--get)\b)`;
@@ -97,6 +100,9 @@ const NEVER_WHOLE = '(?:' + ROOT_OR_HOME + '|' + SYSTEM_DIR + '|' + SYSTEM_WINDO
 // `rm … /`, which is what every hit of rm-root-or-home in the owner's past sessions turned out to be.
 const GAP = '(?:[^\\S\\r\\n]|\\\\\\r?\\n|`\\r?\\n)+';
 const ARGS = (n, lazy = '') => '(?:(?!#|\\(?Join-Path\\b)[^\\s;&|]+' + GAP + '){0,' + n + '}' + lazy;
+// The same as bash splits them: a quoted string is one argument, whatever it holds. Within a line, so
+// that a wsl named in the text of a heredoc does not reach a path lines below.
+const BASH_ARGS = '(?:' + GAP + R`(?:"(?:[^"\\\n]|\\[\s\S])*"|'[^'\n]*'|\\.|[^\s"'\\;&|])+){0,32}?`;
 const DELETE = '(?:rm|rmdir|rd|del|erase|ri|shred|RD|RMDIR|DEL|ERASE|[Rr]emove-[Ii]tem)' + GAP;
 
 // A glob that takes everything in a directory: *, the hidden files a plain * leaves (.*, .[!.]*,
@@ -501,7 +507,7 @@ preset('standard', {
     {
       id: 'database-wipe',
       tools: SH,
-      commandRegex: R`^(?![\s\S]*(?:\bDB_DATABASE=["']?[\w.-]*test|--database[=\s]["']?[\w.-]*test))[\s\S]*?(?:\bartisan\s+(?:migrate:(?:fresh|refresh|reset)|db:wipe)\b|\bdropdb\b|\b(?:DROP|drop)\s+(?:DATABASE|SCHEMA|database|schema)\b|\b(?:rails|rake)\s+db:(?:drop|reset|schema:load)\b|\bprisma\s+migrate\s+reset\b|\bmanage\.py\s+flush\b|\bsequelize(?:-cli)?\s+db:drop\b|\bdrizzle-kit\s+push\b[^;&|\n]*\s--force\b|--shadow-database-url[=\s]+["']?(?![^"'\s]*(?:\/\/|@)(?:localhost|127\.0\.0\.1|\[::1\]|host\.docker\.internal)(?:[:/]|$|["'\s])))`,
+      commandRegex: R`^(?![\s\S]*(?:\bDB_DATABASE=["']?[\w.-]*test|--database[=\s]["']?[\w.-]*test))[\s\S]*?(?:\bartisan\s+(?:migrate:(?:fresh|refresh|reset)|db:wipe)\b|\bdropdb\b(?![^;&|\n]*\s["']*` + TEST_DB + R`["']*\s*(?:$|[;&|\n)]|\d?>))|\b(?:DROP|drop)\s+(?:SCHEMA|schema|(?:DATABASE|database)(?!\s+(?:(?:IF|if)\s+(?:EXISTS|exists)\s+)?[\\"'\[` + '`' + R`]*` + TEST_DB + R`(?!["\]\s` + '`' + R`]*,)))\b|\b(?:rails|rake)\s+db:(?:drop|reset|schema:load)\b|\bprisma\s+migrate\s+reset\b|\bmanage\.py\s+flush\b|\bsequelize(?:-cli)?\s+db:drop\b|\bdrizzle-kit\s+push\b[^;&|\n]*\s--force\b|--shadow-database-url[=\s]+["']?(?![^"'\s]*(?:\/\/|@)(?:localhost|127\.0\.0\.1|\[::1\]|host\.docker\.internal)(?:[:/]|$|["'\s])))`,
       message: 'This empties a database, and unless the command names a test database it is the one .env points at: the development data, which can take hours to rebuild. A test run wiped one this way. Name the test database in the command itself, which beats .env: DB_DATABASE=app_test php artisan migrate:fresh. Note that --env=testing alone falls back to .env when there is no .env.testing.',
     },
     {
@@ -751,8 +757,8 @@ preset('standard', {
       env: 'windows',
       action: 'warn',
       tools: ['Bash'],
-      commandRegex: R`^(?![\s\S]*MSYS_NO_PATHCONV=1)[\s\S]*?(?:\b(?:wsl(?:\.exe)?|adb)\b[^;&|\n]*\s["']?/(?:mnt|home|tmp|usr|etc|opt|var|root|srv|sdcard|data|system)(?:/|\b)|\.exe["']?\s+(?:[^;&|\n]*\s)?/[A-Za-z]{1,2}(?=\s|$))`,
-      message: 'Git Bash rewrites an argument that looks like a POSIX path before a Windows program sees it: /home/me given to wsl.exe becomes C:/Program Files/Git/home/me, and an installer\'s /S switch became a path, so its window opened on the owner\'s screen. Prefix the command with MSYS_NO_PATHCONV=1, or pass the path inside the script the program runs.',
+      commandRegex: R`^(?![\s\S]*MSYS_NO_PATHCONV=1)[\s\S]*?(?:\b(?:wsl(?:\.exe)?|adb)\b["']?` + BASH_ARGS + R`(?<![<>]\s*)` + GAP + R`["']?/(?:mnt|home|tmp|usr|etc|opt|var|root|srv|sdcard|data|system)(?:/|\b)|\.exe["']?` + BASH_ARGS + GAP + R`/[A-Za-z]{1,2}(?=\s|$))`,
+      message: 'Git Bash rewrites an argument that looks like a POSIX path before a Windows program sees it: /home/me given to wsl.exe becomes C:/Program Files/Git/home/me, and an installer\'s /S switch became a path, so its window opened on the owner\'s screen. Prefix the command with MSYS_NO_PATHCONV=1, or put the path inside a quoted script, which is left alone: wsl.exe -- bash -lc "cat /home/me/a".',
     },
     {
       id: 'analyzer-baseline',
@@ -798,7 +804,15 @@ preset('standard', {
   hit('db:wipe', bash('cd backend && php8.3 artisan db:wipe --force'), 'database-wipe'),
   hit('--env=testing is no shield', bash('php artisan migrate:fresh --env=testing'), 'database-wipe'),
   hit('dropdb', bash('dropdb app_dev'), 'database-wipe'),
+  hit('dropdb on a test host', bash('dropdb -h test-host app'), 'database-wipe'),
+  quiet('dropdb of a test database', bash('dropdb --if-exists app_test && createdb app_test')),
   hit('DROP DATABASE in psql', bash('psql -c "DROP DATABASE app"'), 'database-wipe'),
+  hit('DROP DATABASE IF EXISTS', bash('mysql -e "DROP DATABASE IF EXISTS app_copy"'), 'database-wipe'),
+  hit('a test database, then the real one', bash('mysql -e "DROP DATABASE app_test; DROP DATABASE app"'), 'database-wipe'),
+  hit('a list that starts with a test database', bash('sqlcmd -Q "DROP DATABASE app_test, app"'), 'database-wipe'),
+  hit('latest is not test', bash('mysql -e "DROP DATABASE app_latest"'), 'database-wipe'),
+  quiet('DROP DATABASE of a test database', bash('mysql -e "DROP DATABASE IF EXISTS app_seedtest; CREATE DATABASE app_seedtest"')),
+  quiet('the same, quoted with backticks', bash("mysql -e 'DROP DATABASE `app_testing`;'")),
   hit('prisma reset', bash('npx prisma migrate reset --force'), 'database-wipe'),
   quiet('a named test database', bash('DB_DATABASE=app_testing php artisan migrate:fresh --seed')),
   quiet('plain migrate', bash('php artisan migrate --force')),
@@ -1111,6 +1125,15 @@ preset('standard', {
   hit('bare /mnt through Git Bash', bash('wsl ls /mnt/c/Users'), 'msys-path-conversion', 'warn'),
   hit('an installer switch through Git Bash', bash('./setup.exe /S'), 'msys-path-conversion', 'warn'),
   hit('adb with a device path', bash('adb shell ls /sdcard/Download'), 'msys-path-conversion', 'warn'),
+  hit('a script path after bash, quoted', bash('wsl.exe -d Ubuntu -- bash "/mnt/c/Temp/run.sh" < /dev/null'), 'msys-path-conversion', 'warn'),
+  hit('a path after a quoted argument', bash("wsl grep 'a|b c' /etc/hosts"), 'msys-path-conversion', 'warn'),
+  hit('a path after escaped quotes', bash('wsl grep "say \\"hi\\"" /etc/hosts'), 'msys-path-conversion', 'warn'),
+  quiet('a path inside a quoted script', bash('wsl.exe -d Ubuntu -- bash -lc "bash \'/mnt/c/Temp/run.sh\' < /dev/null"')),
+  quiet('a path inside a script with escaped quotes', bash('wsl -- bash -lc "grep \\"a b\\" /etc/hosts"')),
+  quiet('wsl in the text of a script', bash("python3 - <<'EOF'\na = 'wsl '\nb = 'x /home/me'\nc = \"wsl \"\nd = \"x /home/me\"\nEOF")),
+  quiet('output redirected to a path', bash('wsl -- git status > /tmp/status.txt')),
+  quiet('a path in the next command', bash('wsl -- git status; cat /tmp/status.txt')),
+  quiet('a share path is not the program', bash('cp //wsl.localhost/Ubuntu/home/me/a /tmp/a')),
   quiet('MSYS_NO_PATHCONV set', bash('MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu --cd /home/me/app -e git status')),
   quiet('PowerShell does not rewrite', ps('wsl.exe -d Ubuntu --cd /home/me/app -e git status')),
 
@@ -1429,7 +1452,7 @@ preset('english-only', {
   rules: [
     {
       id: 'no-cyrillic',
-      pathRegex: '^' + VENDORED + NOT_TEXT_DIRS + R`(?:.*\.(?:` + CODE_EXT + R`)$|.*/(?:AGENTS|CLAUDE)\.md$|.*/\.agent/.*\.md$|.*/\.claude/.*\.(?:md|js|json)$)`,
+      pathRegex: '^' + VENDORED + SCRATCH + NOT_TEXT_DIRS + R`(?:.*\.(?:` + CODE_EXT + R`)$|.*/(?:AGENTS|CLAUDE)\.md$|.*/\.agent/.*\.md$|.*/\.claude/.*\.(?:md|js|json)$)`,
       contentRegex: WRITTEN + R`[\u0400-\u04FF]`,
       message: 'No Cyrillic in code or agent docs: comments, strings, test data and identifiers are English. A comment explains the code; it does not quote the conversation, so translate the owner\'s words rather than pasting them. That is how Cyrillic got in before. Where code really needs such a character, write an escape (\\u{0441} in PHP double quotes and JS). Only the text being written is checked, so an old line copied into the edit trips this too: fix it while you are there.',
     },
@@ -1443,6 +1466,7 @@ preset('english-only', {
   quiet('Hebrew is not Cyrillic', edit('/p/frontend/src/i18n/he/index.ts', '{{hebrew}}')),
   quiet('a research note', write('/p/research/report.md', '{{cyrillic}}')),
   quiet('node_modules', write('/p/frontend/node_modules/foo/bar.js', '{{cyrillic}}')),
+  quiet('a scratch script', write('/c/Users/me/AppData/Local/Temp/claude/x/scratchpad/a.py', '# {{cyrillic}}')),
   quiet('only in old_string', { tool_name: 'Edit', tool_input: { file_path: '/p/backend/a.go', old_string: '// {{cyrillic}}', new_string: '// plan' } }),
 ]);
 
@@ -1451,7 +1475,7 @@ preset('no-em-dash', {
   rules: [
     {
       id: 'no-em-dash',
-      pathRegex: '^' + VENDORED + R`.*\.(?:` + CODE_EXT.replace('|json|', '|') + R`)$`,
+      pathRegex: '^' + VENDORED + SCRATCH + R`.*\.(?:` + CODE_EXT.replace('|json|', '|') + R`)$`,
       contentRegex: WRITTEN + R`\u2014`,
       message: 'No em dash (U+2014) in code: in comments and strings use a plain hyphen (" - ") or a colon. Where the product really prints one, write the escape: "\\u2014" in JS, "\\u{2014}" in PHP double quotes, &#8212; in HTML. Only the text being written is checked, so an old em dash copied into the edit trips this too.',
     },
@@ -1462,6 +1486,7 @@ preset('no-em-dash', {
   hit('an HTML mail', edit('/p/backend/mail/line_email.html', '<p>a {{em-dash}} b</p>'), 'no-em-dash'),
   quiet('a doc', edit('/p/.agent/context/decisions.md', 'why {{em-dash}} because')),
   quiet('a hyphen', edit('/p/backend/jobs/jobs.go', '// held - until later')),
+  quiet('a scratch script', write('/c/Users/me/AppData/Local/Temp/claude/x/scratchpad/a.py', '# a {{em-dash}} b')),
 ]);
 
 preset('plain-commits', {

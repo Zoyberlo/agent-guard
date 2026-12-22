@@ -4,6 +4,21 @@ What changed in each version of the agent-guard plugin, newest first. Rule ids, 
 preset names are a contract: a change to one is listed here, with what a project has to do about
 it. "Nothing to do" is said when that is the case.
 
+## Unreleased
+
+### Fixed
+
+- **`msys-path-conversion` warned about paths Git Bash leaves alone**: inside a quoted script
+  (`wsl.exe -- bash -lc "cat /home/me/a"`), after a redirect, and in `//wsl.localhost/...`. It now speaks only of a
+  path that is an argument of its own, and of one after a quoted `a|b`, which it used to miss. On 131,000 past calls
+  it warns 123 times instead of 1,215; of the calls it still warns about 41% had failed, of those it let go 5%.
+- **`database-wipe` lets go of a test database named in the statement itself**: `DROP DATABASE app_test`,
+  `dropdb app_test`. The test name must be the whole target: `app_latest`, or a list with another database in it, is
+  still blocked, and so is `DROP SCHEMA`.
+- **`no-em-dash` and `no-cyrillic` leave scratch files alone**: anything under `tmp`, `temp` or `scratchpad`, as
+  `swallowed-error` already did. A quarter of what the two blocked in past sessions was there.
+  **What to do:** nothing, unless your project keeps code in a folder of that name. Then add a rule of your own.
+
 ## 0.8.0 (2026-12-22)
 
 ### Added

@@ -7,5 +7,6 @@
   {"label":"Hebrew is not Cyrillic","expect":null,"payload":{"tool_name":"Edit","tool_input":{"file_path":"/p/frontend/src/i18n/he/index.ts","old_string":"y","new_string":"{{hebrew}}"}}},
   {"label":"a research note","expect":null,"payload":{"tool_name":"Write","tool_input":{"file_path":"/p/research/report.md","content":"{{cyrillic}}"}}},
   {"label":"node_modules","expect":null,"payload":{"tool_name":"Write","tool_input":{"file_path":"/p/frontend/node_modules/foo/bar.js","content":"{{cyrillic}}"}}},
+  {"label":"a scratch script","expect":null,"payload":{"tool_name":"Write","tool_input":{"file_path":"/c/Users/me/AppData/Local/Temp/claude/x/scratchpad/a.py","content":"# {{cyrillic}}"}}},
   {"label":"only in old_string","expect":null,"payload":{"tool_name":"Edit","tool_input":{"file_path":"/p/backend/a.go","old_string":"// {{cyrillic}}","new_string":"// plan"}}}
 ]
