@@ -22,6 +22,10 @@ it. "Nothing to do" is said when that is the case.
   `PostToolUse` on the Skill tool and `UserPromptExpansion`, note what was loaded
   (`scripts/skills.js`). A rule naming a skill that cannot be loaded is reported and skipped. No
   preset uses it yet; nothing to do.
+- **`skills`**, a new add-on: a `SKILL.md` the agent writes must have a description, of 1,024
+  characters at most. It warns when the description does not say when to use the skill or speaks in
+  the first person, when the file runs past 500 lines, and when words in capitals pile up. Add
+  `"skills"` to `extends` to use it.
 - A case may carry `"loaded": ["skill"]`, and `check.js` then asks as a session that has it.
 
 ## 0.4.0 (2026-12-20)

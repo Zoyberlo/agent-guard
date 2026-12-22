@@ -1331,6 +1331,109 @@ preset('study-only', {
   quiet('running tests', bash('cd backend && php artisan test')),
 ]);
 
+// A SKILL.md being written, as the JSON of the tool input. NL is a newline there, UNIT one character
+// of the text (an escape counts as one), FM the opening of a whole file with frontmatter, KEY the
+// start of the next field or the end of the block. A description may run over several lines, so its
+// text goes on until KEY.
+const NL = R`(?:\\r)?\\n`;
+const UNIT = R`(?:[^"\\]|\\.)`;
+const FM = R`"content":"---[ \t]*` + NL;
+const IN_FM = R`(?:(?!` + NL + R`---)` + UNIT + R`)*?`;
+const KEY = NL + R`(?:[\w-]+:|---)`;
+// The description field itself: in the frontmatter of a whole file, or in an edit that starts among
+// frontmatter fields. A body may show an example of one, and that is not this skill's.
+const DESC_FIELD = '(?:' + FM + IN_FM + R`(?<=\\n)|"new_string":"(?:(?:---|[\w-]+:(?:(?!` + NL + ')' + UNIT + ')*)' + NL + R`)*)description:[ \t]*`;
+// One character of a description as YAML reads it: a line break and the next line's indent, which a
+// folded description is full of, are not counted.
+const DESC_CHAR = R`(?!` + NL + ')' + UNIT + R`(?:(?!` + KEY + ')' + NL + R`[ \t]*(?![ \t]))*`;
+// How a description says when: any of these is taken for an answer, since a false alarm costs more than
+// a miss. A description outside the Latin script is not judged; these words are English.
+const WHEN = R`\b(?:[Ww]hen(?:ever)?|[Bb]efore|[Aa]fter|[Ii]f|[Tt]rigger\w*|[Ii]nvoke[ds]?|[Uu]se (?:this|it|for|to|on|in|at|as|with)|[Uu]sed (?:for|to|by|in)|[Ff]or (?:use|any|every)|[Rr]ead (?:this|first)|[Ll]oad (?:this|it))\b`;
+const LATIN = R`(?:[^"\\\u0370-\u1fff\u2e80-\ud7ff]|\\.)`;
+const SHOUT = B + R`(?:ALWAYS|NEVER|MUST|CRITICAL|IMPORTANT|MANDATORY)\b`;
+const TO_SHOUT = R`(?:(?!` + SHOUT + R`)` + UNIT + R`)*`;
+const SKILL_FILE = '^' + VENDORED + R`.*/SKILL\.md$`;
+const skill = (head, body = 'Do the work.\n') => write('/p/.claude/skills/x/SKILL.md', `---\n${head}\n---\n\n${body}`);
+const GOOD = 'name: commit-message\ndescription: Generates commit messages from a diff. Use when the user asks for a commit message.';
+
+preset('skills', {
+  description: 'Add-on: when the agent writes a skill, it is held to what gets a skill found and used, from Anthropic\'s guide to writing them. A skill is chosen by its description alone, so most of this is about that line. Only what is being written is judged; a skill already there is left alone.',
+  rules: [
+    {
+      id: 'skill-no-description',
+      pathRegex: SKILL_FILE,
+      contentRegex: R`"content":"(?!---[ \t]*` + NL + IN_FM + R`(?<=\\n)description:[ \t]*(?!` + KEY + R`)(?![ \t])` + UNIT + IN_FM + NL + R`---)`,
+      onStop: false,
+      message: 'A skill is chosen by its description: Claude sees that line for every skill, and the rest of the file only once it has picked this one. Start the file with frontmatter, --- on the very first line, and a description that says what the skill does and when to use it: "Generates commit messages from a diff. Use when the user asks for a commit message or a review of staged changes."',
+    },
+    {
+      id: 'skill-long-description',
+      pathRegex: SKILL_FILE,
+      contentRegex: DESC_FIELD + '(?:' + DESC_CHAR + '){1025}',
+      onStop: false,
+      message: 'A skill\'s description may hold 1,024 characters. Anthropic\'s API refuses a longer one, and Claude Code shortens the text in its list of skills, so what stands at the end may never be read. Keep what it does and when to use it, the main use first, and move the rest into the body.',
+    },
+    {
+      id: 'skill-says-no-when',
+      action: 'warn',
+      pathRegex: SKILL_FILE,
+      contentRegex: FM + R`(?!` + IN_FM + R`(?<=\\n)(?:when_to_use:|disable-model-invocation:[ \t]*(?:\\"|')?(?:[Tt]rue|[Yy]es|[Oo]n|1)\b))` + IN_FM + R`(?<=\\n)description:[ \t]*(?:(?!` + WHEN + R`)(?!` + KEY + R`)` + LATIN + R`)+` + KEY,
+      message: 'This description says what the skill does and not when to use it, and "when" is what makes Claude pick it. Add the situations, in the words the user would say: "Use when the user asks for ..., or before editing ...".',
+    },
+    {
+      id: 'skill-first-person',
+      action: 'warn',
+      pathRegex: SKILL_FILE,
+      contentRegex: DESC_FIELD + R`(?:[>|][+-]?[ \t]*` + NL + R`)?[ \t]*(?:\\"|')?(?:I|I'm|I'll|We|You)\s`,
+      message: 'Write a skill\'s description in the third person: "Processes Excel files", not "I can help you process" or "You can use this to". It is read among the descriptions of every other skill, and a change of voice there makes the skill harder to find.',
+    },
+    {
+      id: 'skill-too-long',
+      action: 'warn',
+      pathRegex: SKILL_FILE,
+      contentRegex: R`"content":"(?:(?:[^"\\]|\\[^n])*\\n){501}`,
+      message: 'Over 500 lines. A loaded skill stays in the context for the rest of the session, and after a compaction only its first 5,000 tokens come back. Keep in SKILL.md what every use needs, move reference material into files beside it, and link each one from here with a word on when to read it.',
+    },
+    {
+      id: 'skill-shouts',
+      action: 'warn',
+      pathRegex: SKILL_FILE,
+      contentRegex: R`"content":"(?:` + TO_SHOUT + SHOUT + R`){3}`,
+      message: 'Three or more words in capitals (ALWAYS, NEVER, MUST, CRITICAL). Anthropic\'s advice for current models is to soften such wording: they follow a plain instruction, and piled-up emphasis makes them apply it where it does not fit. One marked word stands out; many do not. Say what to do and, where it is not obvious, why. A rule that must hold every time belongs in a hook.',
+    },
+  ],
+}, [
+  hit('no frontmatter', write('/p/.claude/skills/x/SKILL.md', '# Commit messages\n\nWrite them like this.\n'), 'skill-no-description'),
+  hit('frontmatter without a description', skill('name: commit-message'), 'skill-no-description'),
+  hit('an empty description', skill('name: commit-message\ndescription:'), 'skill-no-description'),
+  hit('a description only in the body', skill('name: commit-message', 'description: Use when asked.\n'), 'skill-no-description'),
+  hit('a line before the frontmatter', write('/p/.claude/skills/x/SKILL.md', `\n---\n${GOOD}\n---\n`), 'skill-no-description'),
+  hit('frontmatter never closed', write('/p/.claude/skills/x/SKILL.md', `---\n${GOOD}\n\nDo the work.\n`), 'skill-no-description'),
+  hit('a plugin\'s skill', write('/p/plugins/acme/skills/x/SKILL.md', 'Do the work.\n'), 'skill-no-description'),
+  hit('1,100 characters', skill(`description: Use when asked. ${'More words. '.repeat(90)}`), 'skill-long-description'),
+  hit('1,100 characters, folded, in an edit', edit('/p/.claude/skills/x/SKILL.md', `name: x\ndescription: >-\n${'  Use when asked for more words.\n'.repeat(36)}`), 'skill-long-description'),
+  hit('what, not when', skill('name: pdf\ndescription: Extracts text and tables from PDF files.'), 'skill-says-no-when', 'warn'),
+  hit('what, not when, folded', skill('description: >-\n  Extracts text and tables\n  from PDF files.\nallowed-tools: Read'), 'skill-says-no-when', 'warn'),
+  hit('first person', skill('description: I can help you process Excel files when you have them.'), 'skill-first-person', 'warn'),
+  hit('second person, quoted, in an edit', edit('/p/.claude/skills/x/SKILL.md', 'description: "You can use this when a file is large."'), 'skill-first-person', 'warn'),
+  hit('501 lines', skill(GOOD, 'A line.\n'.repeat(501)), 'skill-too-long', 'warn'),
+  hit('three shouts', skill(GOOD, 'CRITICAL: read this.\nYou MUST run the tests.\nNEVER skip them.\n'), 'skill-shouts', 'warn'),
+  quiet('a good one', skill(GOOD)),
+  quiet('a good one, with CRLF', write('/p/.claude/skills/x/SKILL.md', `---\r\n${GOOD.replace(/\n/g, '\r\n')}\r\n---\r\nDo it.\r\n`)),
+  quiet('the description first, and quoted', skill('description: "Reviews a diff. Use when the user asks for a \\"review\\"."\nname: x')),
+  quiet('when, in a field of its own', skill('description: Extracts text from PDF files.\nwhen_to_use: The user names a PDF.')),
+  quiet('loaded by hand only', skill('description: Deploys to production.\ndisable-model-invocation: yes')),
+  quiet('a description in another script', skill('description: {{cyrillic}} {{cyrillic}}')),
+  quiet('1,000 characters', skill(`description: Use when asked. ${'More words. '.repeat(80)}`)),
+  quiet('1,000 characters, folded and deeply indented', skill(`description: >-\n${'            Use when asked, now.\n'.repeat(49)}name: x`)),
+  quiet('a bad example shown in the body', skill(GOOD, `Avoid:\n\ndescription: I can help you.\n\n${'More words. '.repeat(120)}\n`)),
+  quiet('a bad example, in an edit to the body', edit('/p/.claude/skills/x/SKILL.md', `Avoid:\n\ndescription: I can help you.\n\n${'More words. '.repeat(120)}\n`)),
+  quiet('400 lines', skill(GOOD, 'A line.\n'.repeat(400))),
+  quiet('one shout', skill(GOOD, 'ALWAYS use this exact template.\n')),
+  quiet('an edit to the body', edit('/p/.claude/skills/x/SKILL.md', '## Steps\n\n1. Run the tests.\n')),
+  quiet('another file of the skill', write('/p/.claude/skills/x/reference.md', '# Reference\n')),
+  quiet('a vendored skill', write('/p/node_modules/pkg/skills/x/SKILL.md', '# No frontmatter\n')),
+]);
 preset('laravel', {
   description: 'Add-on for Laravel projects: the traps of artisan that bit real projects. Warnings, except where noted.',
   rules: [

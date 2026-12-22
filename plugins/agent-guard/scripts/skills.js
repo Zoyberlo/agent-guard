@@ -82,7 +82,7 @@ function read(file) {
 }
 
 // The YAML block at the top of a skill or an agent, as text. Only a few plain keys are looked for
-// in it, so no YAML parser is needed.
+// in it, so no YAML parser is needed. Claude Code takes yes, on and 1 for true, in any case.
 const frontmatter = (text) => (/^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/.exec(text) || [])[1] || '';
 
 function findSkill(name, projectDir, filePath) {
@@ -91,7 +91,7 @@ function findSkill(name, projectDir, filePath) {
     if (text === null) continue;
     const head = frontmatter(text);
     return {
-      byHand: /^disable-model-invocation:\s*["']?true\b/m.test(head),
+      byHand: /^disable-model-invocation:\s*["']?(?:true|yes|on|1)\b/im.test(head),
       forked: /^context:\s*["']?fork\b/m.test(head),
     };
   }

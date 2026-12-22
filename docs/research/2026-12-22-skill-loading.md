@@ -15,7 +15,8 @@ one way out of three. What follows was read off logged hook input on Claude Code
 | the model calls one with `context: fork` | the same as the first, with `status` "forked" and the fork's answer: the skill's text never reaches the conversation |
 | the model calls one with `disable-model-invocation: true` | nothing: Claude Code refuses before any hook. Only the owner can load it |
 
-A plugin's skill comes by its full name, `plugin:skill`.
+A plugin's skill comes by its full name, `plugin:skill`. A skill whose `name:` differs from its folder
+comes by the folder, even when it was typed or called by the other name.
 
 ## Whose context, and for how long
 

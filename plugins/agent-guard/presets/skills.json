@@ -1,0 +1,47 @@
+{
+  "description": "Add-on: when the agent writes a skill, it is held to what gets a skill found and used, from Anthropic's guide to writing them. A skill is chosen by its description alone, so most of this is about that line. Only what is being written is judged; a skill already there is left alone.",
+  "rules": [
+    {
+      "id": "skill-no-description",
+      "pathRegex": "^(?!.*/(?:node_modules|vendor|dist|build|\\.venv|venv|storage|\\.quasar|\\.next|target)/).*/SKILL\\.md$",
+      "contentRegex": "\"content\":\"(?!---[ \\t]*(?:\\\\r)?\\\\n(?:(?!(?:\\\\r)?\\\\n---)(?:[^\"\\\\]|\\\\.))*?(?<=\\\\n)description:[ \\t]*(?!(?:\\\\r)?\\\\n(?:[\\w-]+:|---))(?![ \\t])(?:[^\"\\\\]|\\\\.)(?:(?!(?:\\\\r)?\\\\n---)(?:[^\"\\\\]|\\\\.))*?(?:\\\\r)?\\\\n---)",
+      "onStop": false,
+      "message": "A skill is chosen by its description: Claude sees that line for every skill, and the rest of the file only once it has picked this one. Start the file with frontmatter, --- on the very first line, and a description that says what the skill does and when to use it: \"Generates commit messages from a diff. Use when the user asks for a commit message or a review of staged changes.\""
+    },
+    {
+      "id": "skill-long-description",
+      "pathRegex": "^(?!.*/(?:node_modules|vendor|dist|build|\\.venv|venv|storage|\\.quasar|\\.next|target)/).*/SKILL\\.md$",
+      "contentRegex": "(?:\"content\":\"---[ \\t]*(?:\\\\r)?\\\\n(?:(?!(?:\\\\r)?\\\\n---)(?:[^\"\\\\]|\\\\.))*?(?<=\\\\n)|\"new_string\":\"(?:(?:---|[\\w-]+:(?:(?!(?:\\\\r)?\\\\n)(?:[^\"\\\\]|\\\\.))*)(?:\\\\r)?\\\\n)*)description:[ \\t]*(?:(?!(?:\\\\r)?\\\\n)(?:[^\"\\\\]|\\\\.)(?:(?!(?:\\\\r)?\\\\n(?:[\\w-]+:|---))(?:\\\\r)?\\\\n[ \\t]*(?![ \\t]))*){1025}",
+      "onStop": false,
+      "message": "A skill's description may hold 1,024 characters. Anthropic's API refuses a longer one, and Claude Code shortens the text in its list of skills, so what stands at the end may never be read. Keep what it does and when to use it, the main use first, and move the rest into the body."
+    },
+    {
+      "id": "skill-says-no-when",
+      "action": "warn",
+      "pathRegex": "^(?!.*/(?:node_modules|vendor|dist|build|\\.venv|venv|storage|\\.quasar|\\.next|target)/).*/SKILL\\.md$",
+      "contentRegex": "\"content\":\"---[ \\t]*(?:\\\\r)?\\\\n(?!(?:(?!(?:\\\\r)?\\\\n---)(?:[^\"\\\\]|\\\\.))*?(?<=\\\\n)(?:when_to_use:|disable-model-invocation:[ \\t]*(?:\\\\\"|')?(?:[Tt]rue|[Yy]es|[Oo]n|1)\\b))(?:(?!(?:\\\\r)?\\\\n---)(?:[^\"\\\\]|\\\\.))*?(?<=\\\\n)description:[ \\t]*(?:(?!\\b(?:[Ww]hen(?:ever)?|[Bb]efore|[Aa]fter|[Ii]f|[Tt]rigger\\w*|[Ii]nvoke[ds]?|[Uu]se (?:this|it|for|to|on|in|at|as|with)|[Uu]sed (?:for|to|by|in)|[Ff]or (?:use|any|every)|[Rr]ead (?:this|first)|[Ll]oad (?:this|it))\\b)(?!(?:\\\\r)?\\\\n(?:[\\w-]+:|---))(?:[^\"\\\\\\u0370-\\u1fff\\u2e80-\\ud7ff]|\\\\.))+(?:\\\\r)?\\\\n(?:[\\w-]+:|---)",
+      "message": "This description says what the skill does and not when to use it, and \"when\" is what makes Claude pick it. Add the situations, in the words the user would say: \"Use when the user asks for ..., or before editing ...\"."
+    },
+    {
+      "id": "skill-first-person",
+      "action": "warn",
+      "pathRegex": "^(?!.*/(?:node_modules|vendor|dist|build|\\.venv|venv|storage|\\.quasar|\\.next|target)/).*/SKILL\\.md$",
+      "contentRegex": "(?:\"content\":\"---[ \\t]*(?:\\\\r)?\\\\n(?:(?!(?:\\\\r)?\\\\n---)(?:[^\"\\\\]|\\\\.))*?(?<=\\\\n)|\"new_string\":\"(?:(?:---|[\\w-]+:(?:(?!(?:\\\\r)?\\\\n)(?:[^\"\\\\]|\\\\.))*)(?:\\\\r)?\\\\n)*)description:[ \\t]*(?:[>|][+-]?[ \\t]*(?:\\\\r)?\\\\n)?[ \\t]*(?:\\\\\"|')?(?:I|I'm|I'll|We|You)\\s",
+      "message": "Write a skill's description in the third person: \"Processes Excel files\", not \"I can help you process\" or \"You can use this to\". It is read among the descriptions of every other skill, and a change of voice there makes the skill harder to find."
+    },
+    {
+      "id": "skill-too-long",
+      "action": "warn",
+      "pathRegex": "^(?!.*/(?:node_modules|vendor|dist|build|\\.venv|venv|storage|\\.quasar|\\.next|target)/).*/SKILL\\.md$",
+      "contentRegex": "\"content\":\"(?:(?:[^\"\\\\]|\\\\[^n])*\\\\n){501}",
+      "message": "Over 500 lines. A loaded skill stays in the context for the rest of the session, and after a compaction only its first 5,000 tokens come back. Keep in SKILL.md what every use needs, move reference material into files beside it, and link each one from here with a word on when to read it."
+    },
+    {
+      "id": "skill-shouts",
+      "action": "warn",
+      "pathRegex": "^(?!.*/(?:node_modules|vendor|dist|build|\\.venv|venv|storage|\\.quasar|\\.next|target)/).*/SKILL\\.md$",
+      "contentRegex": "\"content\":\"(?:(?:(?!(?:\\b|(?<=\\\\[nrt]))(?:ALWAYS|NEVER|MUST|CRITICAL|IMPORTANT|MANDATORY)\\b)(?:[^\"\\\\]|\\\\.))*(?:\\b|(?<=\\\\[nrt]))(?:ALWAYS|NEVER|MUST|CRITICAL|IMPORTANT|MANDATORY)\\b){3}",
+      "message": "Three or more words in capitals (ALWAYS, NEVER, MUST, CRITICAL). Anthropic's advice for current models is to soften such wording: they follow a plain instruction, and piled-up emphasis makes them apply it where it does not fit. One marked word stands out; many do not. Say what to do and, where it is not obvious, why. A rule that must hold every time belongs in a hook."
+    }
+  ]
+}

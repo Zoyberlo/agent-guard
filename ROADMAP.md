@@ -180,8 +180,7 @@ Done so far:
   (p < 0.001, 19 pairs, stopped at seven tasks), with the same tasks solved. Open: which part of
   them pays for itself.
 - A round is run only when a decision on the main items waits on its answer: every session spends
-  the owner's subscription limit. The open questions above wait until `requiresSkill` and the
-  skills add-on have results of their own. A round goes in steps: five tasks at two runs each,
+  the owner's subscription limit. The open questions above wait until one does. A round goes in steps: five tasks at two runs each,
   stopped when every task points the same way. More tasks, not more runs per task.
 
 A rule for accuracy or cost goes into a preset only when the bench shows it lowers the cost per
@@ -204,11 +203,12 @@ by 10.3% (report D). So:
 
 ### Skills written to a standard
 
-When the agent writes a skill, content rules hold it to what makes a skill get used: frontmatter
-with a `name` and a `description` that says when to use it, within the length limits, and none of
-the ALWAYS or CRITICAL ritual (report D: removing such wording cut cost by 9% and raised accuracy).
-The standard comes from Anthropic's skill documentation, read before the rules are written. A new
-add-on, `skills`.
+- [x] **`skills`**, a new add-on. When the agent writes a skill, content rules hold it to what makes a
+  skill get used: a `description` that is there, says when to use the skill, and keeps to the length
+  limit; a body under 500 lines. The standard is Anthropic's own documentation
+  ([where each rule comes from](docs/research/2026-12-22-writing-skills.md)). Two things it changed
+  here: a `name` is optional, so it has no rule, and one ALWAYS is fine by the guide, so only a pile
+  of them warns. Put to 173 real skills, it blocks none and warns on 18.
 
 ### Accuracy and cost
 

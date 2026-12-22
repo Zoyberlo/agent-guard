@@ -125,6 +125,7 @@ Add-ons extend nothing. A project lists them beside a level.
 | `no-em-dash` | `no-em-dash` | No U+2014 in code files. |
 | `plain-commits` | `commit-trailer`, `commit-body`, `commit-subject-case` | One lowercase subject line, no body, no trailer. |
 | `study-only` | `study-only-edit`, `study-only-shell` (ask) | A mode: findings, not fixes. Edits outside the notes ask first. |
+| `skills` | `skill-no-description`, `skill-long-description`; `skill-says-no-when`, `skill-first-person`, `skill-too-long`, `skill-shouts` (warn) | When the agent writes a `SKILL.md`: what gets a skill found and followed, by [Anthropic's guide](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices). To make sure a skill is loaded, see [Rules that wait for a skill](#rules-that-wait-for-a-skill). |
 | `laravel` | `test-db-pointer`, `test-env-fallback`, `tinker-execute`, `migration-backfill` | The artisan traps that wiped a development database. |
 
 ### Cases
@@ -294,9 +295,10 @@ the Skill tool…"), the agent loads it and makes the call again. After that the
 - **A subagent has a context of its own**, so it loads the skill itself, whatever the main
   conversation has. One that carries the skill in its file (`skills:`) already has it. Give it to an
   agent that has no Skill tool this way, or the rule stops that agent for good.
-- **The name** is what you would type after the slash: a skill in the project's `.claude/skills`, in a
-  package's own above the edited file, or in your user folder, or `plugin:skill` for a plugin's. Commands in
-  `.claude/commands` count too.
+- **The name** is the skill's folder: `migrations` for `.claude/skills/migrations/SKILL.md`, whatever
+  `name:` in the file says, since that is the name hooks are given. The skill may be the project's, a
+  package's own above the edited file, or in your user folder; for a plugin's, write `plugin:skill`.
+  Commands in `.claude/commands` count too.
 - **A skill nobody can load** never blocks. If there is no such skill, or it runs in a fork
   (`context: fork`, where its text stays), the rule is skipped, the model is asked to tell the
   owner, and `check.js` reports it `DEAD`. A plugin's skill cannot be looked up, so its name is

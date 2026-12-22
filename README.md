@@ -118,6 +118,7 @@ rule of the project's own with the same `id` replaces the inherited one.
 | `no-em-dash` | no em dash in code |
 | `plain-commits` | one lowercase subject line, no body, no trailer |
 | `study-only` | findings, not fixes: edits outside the notes ask first |
+| `skills` | a skill the agent writes has a description that gets it found, and a length and tone that get it followed |
 | `laravel` | the artisan traps, such as tests wiping the development database |
 
 Every rule was collected from something that went wrong in a real project.

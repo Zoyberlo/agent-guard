@@ -718,7 +718,9 @@ check('skill: one only the owner may load is asked of the owner', () =>
     const before = s.edit();
     s.type();
     return before.code === 2 && before.stderr.includes('ask them to type /agtest-migrations') && s.edit().code === 0;
-  }));
+  }) &&
+  inSession(NEEDS, { '.claude/skills/agtest-migrations/SKILL.md': '---\ndisable-model-invocation: "Yes"\n---\nbody\n' }, (s) =>
+    s.edit().stderr.includes('ask them to type')));
 
 check('skill: a package\'s own skill is found from the file being edited', () =>
   inSession(NEEDS, { '.claude/skills/agtest-migrations/SKILL.md': null, 'packages/api/.claude/skills/agtest-migrations/SKILL.md': 'body\n' }, (s) =>
