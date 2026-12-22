@@ -136,6 +136,10 @@ covered today.
 
 ## 0.5: measure, then skills, accuracy and cost
 
+Released as 0.5.0 on 2026-12-22 with the bench, `requiresSkill` and the `skills` add-on. Two items
+stay open, the list of skills at session start and the `lean` add-on: each has to show its worth on
+the bench before it ships, and a round waits until a decision needs it.
+
 A rule about accuracy or cost makes a claim, and a claim needs a measurement, so the bench comes
 first.
 
